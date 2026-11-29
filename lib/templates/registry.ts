@@ -6,6 +6,7 @@ import WeddingScrapbook from "@/app/i/[slug]/_designs/WeddingScrapbook";
 import WeddingBlushBow from "@/app/i/[slug]/_designs/WeddingBlushBow";
 import WeddingRetroAirmail from "@/app/i/[slug]/_designs/WeddingRetroAirmail";
 import WeddingPastelGarden from "@/app/i/[slug]/_designs/WeddingPastelGarden";
+import WeddingInkBloom from "@/app/i/[slug]/_designs/WeddingInkBloom";
 import BacheloretteCoastal from "@/app/i/[slug]/_designs/BacheloretteCoastal";
 import BacheloretteMartini from "@/app/i/[slug]/_designs/BacheloretteMartini";
 import BacheloretteDoodle from "@/app/i/[slug]/_designs/BacheloretteDoodle";
@@ -145,6 +146,22 @@ export const TEMPLATE_REGISTRY: TemplateEntry[] = [
       venue_name: true,
       venue_map_url: true,
       photoCount: 0,
+    },
+  },
+  {
+    slug: "wedding-ink-bloom",
+    name: "Ink Bloom Wedding",
+    category: "wedding",
+    component: WeddingInkBloom,
+    previewBackground: "#faf5eb",
+    fields: {
+      host_names: true,
+      event_date: true,
+      venue_name: true,
+      venue_map_url: true,
+      photoCount: 2,
+      dress_code: true,
+      guest_message: true,
     },
   },
   {

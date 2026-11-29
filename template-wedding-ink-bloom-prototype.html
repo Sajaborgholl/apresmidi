@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Ink Bloom Wedding — Prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,300..700,0..100,0..1&family=Hurricane&display=swap" rel="stylesheet" />
+<style>
+  /* Canva canvas: every box sits at its exact x/y/w/h/rotation from the scene
+     data, 1366 units wide on desktop and 393 wide on phones (--d* / --m*).
+     Fonts (Canva's are paid, not on Google Fonts, so free stand-ins):
+       Six Hands Chalk -> Hurricane, + an SVG rough-edge filter for the dry brush
+       Roca One        -> Fraunces (SOFT 100, WONK 0)
+     --k scales Hurricane so its words are as wide as Six Hands Chalk's.
+     Deliberate change: on phones Canva just shrinks the whole desktop hero
+     (8px text); here the hero is restacked so it can be read. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #ffd5c9; }
+  main { container-type: inline-size; overflow: hidden; }
+  section { --u: calc(100cqw / 1366); position: relative; overflow: hidden; background: var(--bg); height: calc(var(--u) * var(--dsh)); color: #000; }
+  .e { position: absolute; left: calc(var(--u) * var(--dl)); top: calc(var(--u) * var(--dt)); width: calc(var(--u) * var(--dw)); height: calc(var(--u) * var(--dh)); rotate: calc(var(--dr, 0) * 1deg); }
+  .script { --k: 1.2; font-family: Hurricane, cursive; font-weight: 400; font-size: calc(var(--u) * var(--df) * var(--k)); line-height: calc(var(--u) * var(--dlh)); filter: url(#rough); }
+  .roca { font-family: Fraunces, serif; font-variation-settings: "SOFT" 100, "WONK" 0; font-size: calc(var(--u) * var(--df)); line-height: calc(var(--u) * var(--dlh)); font-weight: 400; }
+  .script, .roca { height: auto; }
+  /* the rough filter must run outside the rotation, or the text goes soft */
+  .script:has(.rot) { rotate: none; } .rot { display: block; rotate: calc(var(--dr) * 1deg); }
+  .one { white-space: nowrap; }
+  .thin { font-weight: 300; } .bold { font-weight: 650; } .center { text-align: center; } .up { text-transform: uppercase; color: #faf5eb; } .ls { letter-spacing: .015em; }
+  .nofx { filter: url(#rough-s); }
+  .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .art:not(:has(img))::after, .photo:not(:has(img))::after { content: attr(data-name); position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font: 600 11px/1.2 system-ui; }
+  .art:not(:has(img)) { border: 1.5px dashed rgba(0,0,0,.45); background: rgba(255,255,255,.28); }
+  .photo { background: #cfd8d6; }
+  .mb { display: none; }
+  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* Two-pose wiggle: each drawing jumps between a left and a right tilt, with
+     nothing in between, like a two-frame flipbook. --w: tilt, --p: the point it
+     pivots on, --d: offset so the drawings don't all jump together. */
+  /* Animating a plain variable (not `rotate` itself) keeps the art off the
+     compositor, so each pose is drawn as sharp vector instead of a bitmap. */
+  @keyframes wiggle { 0%, 49.99% { --pose: -1; } 50%, 100% { --pose: 1; } }
+  .art img, .cd-frame img, .rs-badge { --w: 1.6deg; transform-origin: var(--p, 50% 100%); rotate: calc(var(--w) * var(--pose, 0)); animation: wiggle 1s steps(1, end) var(--d, 0s) infinite; }
+  .art img[src$="/ribbon.svg"] { --w: .7deg; --p: 100% 0; --d: -.25s; }
+  .art img[src$="/cake.svg"] { --w: 1.2deg; }
+  .art img[src$="/tulip.svg"] { --w: 1.5deg; --p: 58% 100%; }
+  .art img[src$="/doves.svg"] { --w: 2.2deg; --p: 50% 50%; }
+  .art img[src$="/bloom.svg"] { --w: 1.4deg; --p: 20% 100%; --d: -.5s; }
+  .art img[src$="/venue.svg"] { --w: 1.5deg; }
+  .art img[src$="/attire.svg"] { --w: 4deg; --d: -.5s; }
+  .art img[src$="/daisies.svg"] { --w: 1.5deg; --p: 47% 100%; }
+  .cd-frame img { --w: 1.3deg; --p: 50% 50%; }
+  .cd-unit:nth-child(even) img { --d: -.5s; }
+  .rs-badge { --w: 9deg; --p: 50% 50%; }
+  .btn { display: grid; place-items: center; background: #ff877d; text-decoration: none; }
+  a.e.btn { height: calc(var(--u) * var(--dh)); }
+  .map { color: inherit; font-weight: 650; text-underline-offset: 3px; }
+  html { scroll-behavior: smooth; }
+  /* countdown: the source's scalloped frame and black square, in its own proportions */
+  .e.cd { height: auto; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 56); }
+  .cd-unit { display: grid; gap: calc(var(--u) * 14); text-align: center; }
+  .cd-frame { position: relative; display: block; aspect-ratio: 279.14 / 282.44; }
+  .cd-frame img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cd-frame::before { content: ""; position: absolute; left: 9.05%; top: 9.21%; width: 81.9%; height: 81.58%; background: #000; border-radius: calc(var(--u) * 10); }
+  .cd-num.script { position: absolute; inset: 9%; display: grid; place-items: center; color: #faf5eb; --k: 1; font-size: calc(var(--u) * 112); line-height: 1; padding-right: 4%; }
+  .cd-num.long { font-size: calc(var(--u) * 86); }
+  .cd-label.roca { font-size: calc(var(--u) * 24); line-height: 1.3; }
+  .cd-done { display: none; }
+  .countdown.over .cd, .countdown.over h2 { display: none; } .countdown.over .cd-done { display: block; }
+  /* RSVP: in normal flow, because its height changes as the guest fills it in */
+  section.rsvp { height: auto; }
+  .rs-band { display: flex; align-items: center; gap: calc(var(--u) * 40); background: #dfed96; padding: calc(var(--u) * 64) calc(var(--u) * 76.8); }
+  .rs-badge { width: calc(var(--u) * 93.24); height: calc(var(--u) * 98.79); }
+  .rs-head.roca { font-size: calc(var(--u) * 41.333); line-height: 1; }
+  .rs-body { position: relative; min-height: calc(var(--u) * 560); padding: calc(var(--u) * 54) calc(var(--u) * 91) calc(var(--u) * 72); }
+  .rs-main { width: calc(var(--u) * 660); max-width: 100%; font-family: Fraunces, serif; font-variation-settings: "SOFT" 100, "WONK" 0; font-size: max(16px, calc(var(--u) * 20)); }
+  .rs-title { position: relative; width: max-content; max-width: 100%; margin: 0 0 calc(var(--u) * 34) calc(var(--u) * -13); padding: 0 calc(var(--u) * 26) 0 calc(var(--u) * 13); }
+  .rs-title::before { content: ""; position: absolute; inset: 6% 0 2%; background: #fae367; rotate: -1.777deg; }
+  .rs-title .script { position: relative; display: block; font-size: calc(var(--u) * 100); line-height: calc(var(--u) * 111); }
+  .rs-form { display: grid; gap: calc(var(--u) * 14 + 4px); justify-items: start; }
+  .rs-form [hidden], .rs-main [hidden] { display: none; }
+  .rs-choices { display: flex; flex-wrap: wrap; gap: 14px; }
+  .rs-main button { font: inherit; color: #000; border: 0; border-radius: 0; cursor: pointer; min-height: 48px; transition: scale 140ms cubic-bezier(.23,1,.32,1), background-color 160ms ease; }
+  .rs-main button:active { scale: .97; }
+  .rs-choice { padding: 10px 22px; background: #fff0a0; font-weight: 650 !important; rotate: -1.1deg; }
+  .rs-choice + .rs-choice { rotate: .9deg; background: #dfed96; }
+  .rs-choice[aria-pressed="true"] { background: #ff877d; }
+  .rs-label { font-weight: 650; } .rs-label small { font-size: .85em; font-weight: 300; }
+  .rs-count { display: grid; gap: 8px; }
+  .rs-stepper { display: flex; align-items: center; gap: 6px; }
+  .rs-stepper button { width: 48px; background: #ffd5c9; font-size: 24px; line-height: 1; }
+  .rs-stepper button:disabled { opacity: .4; cursor: default; }
+  .rs-stepper output { min-width: 52px; text-align: center; font-weight: 650; font-size: 24px; }
+  .rs-form textarea { width: 100%; font: inherit; font-size: max(16px, 1em); color: #000; background: #fff; border: 2px solid #000; border-radius: 0; padding: 10px 14px; resize: vertical; }
+  .rs-error { color: #a3180c; font-weight: 650; } .rs-error:empty { display: none; }
+  .rs-send { padding: 10px 40px; background: #ff877d !important; font-weight: 650 !important; }
+  .rs-done { display: grid; gap: 12px; justify-items: start; }
+  .rs-done-title.script { font-size: calc(var(--u) * 84); line-height: 1.1; }
+  .rs-done-text { font-weight: 300; max-width: 34em; }
+  .rs-change { background: none; padding: 0; text-decoration: underline; text-underline-offset: 4px; }
+  .rs-main :focus-visible, .btn:focus-visible { outline: 3px solid #000; outline-offset: 3px; }
+  .rs-art { position: absolute; right: calc(var(--u) * 96); bottom: calc(var(--u) * -40); width: calc(var(--u) * 433.76); height: calc(var(--u) * 492.9); }
+  @media (hover: hover) and (pointer: fine) { .rs-main button:not(:disabled):hover { scale: 1.03; } .rs-main button:not(:disabled):active { scale: .97; } }
+  @media (prefers-reduced-motion: reduce) { .art img, .cd-frame img, .rs-badge { animation: none; } html { scroll-behavior: auto; } .rs-main button { transition: none; } .rs-main button:hover, .rs-main button:active { scale: none; } }
+  @container (max-width: 1000px) { .script:not(.nofx) { filter: url(#rough-m); } }
+  @container (max-width: 640px) {
+    section { --u: calc(100cqw / 393); height: calc(var(--u) * var(--msh)); }
+    .e { left: calc(var(--u) * var(--ml)); top: calc(var(--u) * var(--mt)); width: calc(var(--u) * var(--mw)); height: calc(var(--u) * var(--mh)); rotate: calc(var(--mr, 0) * 1deg); }
+    .script { font-size: calc(var(--u) * var(--mf) * var(--k)); line-height: calc(var(--u) * var(--mlh)); }
+    .roca { font-size: calc(var(--u) * var(--mf)); line-height: calc(var(--u) * var(--mlh)); }
+    .script, .roca { height: auto; }
+    .script { filter: url(#rough-m); } .script.nofx { filter: url(#rough-s); } .script:has(.rot) { rotate: none; }
+    .mb { display: inline; } .dk { display: none; }
+    a.e.btn { height: calc(var(--u) * var(--mh)); }
+    .e.cd { grid-template-columns: repeat(2, 1fr); gap: calc(var(--u) * 24) calc(var(--u) * 21); }
+    .cd-unit { gap: calc(var(--u) * 6); }
+    .cd-num.script { font-size: calc(var(--u) * 76); } .cd-num.long { font-size: calc(var(--u) * 56); }
+    .cd-label.roca { font-size: calc(var(--u) * 17); }
+    .rs-band { display: block; padding: calc(var(--u) * 50) calc(var(--u) * 31.44) calc(var(--u) * 44); }
+    .rs-badge { display: block; width: calc(var(--u) * 74.73); height: calc(var(--u) * 79.19); margin-bottom: calc(var(--u) * 18); }
+    .rs-head.roca { font-size: calc(var(--u) * 33.13); }
+    .rs-body { padding: calc(var(--u) * 46) calc(var(--u) * 22) 0; }
+    .rs-main { width: auto; }
+    .rs-title { margin: 0 0 calc(var(--u) * 24) calc(var(--u) * -6); padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 6); }
+    .rs-title .script { font-size: calc(var(--u) * 58); line-height: calc(var(--u) * 68); }
+    .rs-choices { width: 100%; } .rs-choice { flex: 1 1 100%; }
+    .rs-done-title.script { font-size: calc(var(--u) * 56); }
+    .rs-art { position: relative; right: auto; bottom: auto; width: calc(var(--u) * 260); height: calc(var(--u) * 295.4); margin: calc(var(--u) * 34) auto calc(var(--u) * -32); }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="rough" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".09 .16" numOctaves="3" seed="4" result="n" /><feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" /></filter>
+  <filter id="rough-m" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".14 .22" numOctaves="3" seed="4" result="n" /><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G" /></filter>
+  <filter id="rough-s" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".14 .22" numOctaves="2" seed="4" result="n" /><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G" /></filter>
+</svg>
+<main>
+<section class="hero" style="--bg:#ffd5c9;--dsh:768;--msh:760">
+  <a class="e roca up btn" href="#rsvp" style="--dl:84.63;--dt:623.5;--dw:191.4;--dh:67.7;--ml:16;--mt:352;--mw:122;--mh:44;--df:28;--dlh:39;--mf:18;--mlh:28">RSVP</a>
+  <h1 class="e script" style="--dl:84.14;--dt:142;--dw:800;--dr:-2.102;--ml:17;--mt:86;--mw:360;--mr:-2.102;--df:140;--dlh:160;--mf:66;--mlh:78"><span class="rot">Nour &amp; Amir<br>said “I do!”</span></h1>
+  <div class="e art " style="--dl:605.69;--dt:22.47;--dw:733.73;--dh:723.05;--ml:92;--mt:14;--mw:290;--mh:286" data-name="ribbon (coral)"><img src="public/templates/wedding-ink-bloom/ribbon.svg" alt="" onerror="this.remove()"></div>
+  <div class="e art " style="--dl:873.93;--dt:135.41;--dw:362.63;--dh:594.03;--ml:101;--mt:418;--mw:191;--mh:313" data-name="wedding cake"><img src="public/templates/wedding-ink-bloom/cake.svg" alt="" onerror="this.remove()"></div>
+  <p class="e roca thin when" style="--dl:84.63;--dt:522;--dw:740.24;--ml:16;--mt:262;--mw:322;--df:24;--dlh:33;--mf:16.5;--mlh:23">Celebrate our union with us on September 18, 2027 at 6:00 PM, <br class="dk">123 Anywhere Street, Any City.</p>
+</section>
+<section class="couple" style="--bg:#fae367;--dsh:768;--msh:831.019">
+  <div class="e photo" style="--dl:0;--dt:0;--dw:683;--dh:768;--ml:15.72;--mt:0;--mw:361.56;--mh:406.556" data-name="couple photo 1"><img src="public/templates/wedding-ink-bloom/demo-photo-1.jpg" alt="Nour and Amir"></div>
+  <div class="e art " style="--dl:807.99;--dt:225.26;--dw:532.44;--dh:572.51;--ml:62.23;--mt:509.87;--mw:315.05;--mh:338.76" data-name="tulip (coral)"><img src="public/templates/wedding-ink-bloom/tulip.svg" alt="" onerror="this.remove()"></div>
+  <h2 class="e script" style="--dl:735.67;--dt:72;--dw:521.5;--dr:-2.102;--ml:19.44;--mt:419;--mw:308.6;--mr:-2.102;--df:103.998;--dlh:114;--mf:61.54;--mlh:67.5;--k:1.34"><span class="rot">It’s the start of forever with you</span></h2>
+</section>
+<section class="story" style="--bg:#dfed96;--dsh:768;--msh:946.03">
+  <div class="e art " style="--dl:877.25;--dt:331.27;--dw:411.95;--dh:462.87;--ml:66.34;--mt:632.25;--mw:295.98;--mh:332.56" data-name="big black flower"><img src="public/templates/wedding-ink-bloom/bloom.svg" alt="" onerror="this.remove()"></div>
+  <div class="e art " style="--dl:829.82;--dt:87.76;--dw:457.18;--dh:249.54;--dr:-13.683;--ml:32.26;--mt:457.29;--mw:328.47;--mh:179.29;--mr:-13.683" data-name="doves + ribbon"><img src="public/templates/wedding-ink-bloom/doves.svg" alt="" onerror="this.remove()"></div>
+  <h2 class="e script" style="--dl:116.49;--dt:117;--dw:535;--ml:15.72;--mt:53;--mw:344;--df:106.667;--dlh:122;--mf:68.31;--mlh:78.1;--k:1.24">The Biggest Party of Our Lives</h2>
+  <p class="e roca thin" style="--dl:116.49;--dt:491.1;--dw:570;--ml:15.72;--mt:292.9;--mw:362.8;--df:21.333;--dlh:29;--mf:13.66;--mlh:18.6">Write a paragraph that tells your story as a couple. You can include details like how you met, your journey together, and what makes your relationship unique. This is your chance to share your personality and connect with your guests, giving them a glimpse into your love story and what this special day means to you.</p>
+</section>
+<section class="reception" style="--bg:#faf5eb;--dsh:768;--msh:770">
+  <div class="e rect " style="--dl:684.2;--dt:76.8;--dw:357.7;--dh:90.2;--ml:192.3;--mt:61.56;--mw:185;--mh:46.65;background:#ffd5c9"></div>
+  <h2 class="e script center one" style="--dl:285.1;--dt:57;--dw:795.8;--ml:-9;--mt:53;--mw:411.5;--df:96.1;--dlh:123;--mf:49.71;--mlh:54;--k:1.34">About the Reception</h2>
+  <div class="e art " style="--dl:356.55;--dt:268.52;--dw:152.9;--dh:153.8;--ml:135.2;--mt:143.08;--mw:122.56;--mh:123.28" data-name="venue building"><img src="public/templates/wedding-ink-bloom/venue.svg" alt="" onerror="this.remove()"></div>
+  <h3 class="e script center nofx" style="--dl:266.17;--dt:443.8;--dw:333.67;--ml:62.78;--mt:277.78;--mw:267.46;--df:53.333;--dlh:74;--mf:42.75;--mlh:59.3">Venue</h3>
+  <p class="e roca thin center" style="--dl:266.17;--dt:510.5;--dw:333.67;--ml:62.78;--mt:331.28;--mw:267.46;--df:20;--dlh:28;--mf:16.03;--mlh:22.4"><span class="where">We’ll be celebrating at 123 Anywhere Street, Any City.</span><br><a class="map" href="https://maps.google.com/?q=123+Anywhere+Street" target="_blank" rel="noopener noreferrer">Open the map</a></p>
+  <div class="e art " style="--dl:860.89;--dt:273.39;--dw:144.23;--dh:143.33;--ml:139.67;--mt:437.54;--mw:115.6;--mh:114.9" data-name="attire flower"><img src="public/templates/wedding-ink-bloom/attire.svg" alt="" onerror="this.remove()"></div>
+  <h3 class="e script center nofx" style="--dl:772;--dt:443.8;--dw:322;--ml:62.78;--mt:563.84;--mw:267.46;--df:53.333;--dlh:74;--mf:42.75;--mlh:59.3">Attire</h3>
+  <p class="e roca thin center" style="--dl:772;--dt:510.5;--dw:322;--ml:62.78;--mt:617.34;--mw:267.46;--df:20;--dlh:28;--mf:16.03;--mlh:22.4">Smart casual – polished but comfy. Dresses, flowy jumpsuits, barongs if you like, but definitely no need for gowns or tuxes.</p>
+</section>
+<section class="countdown" style="--bg:#fff0a0;--dsh:768;--msh:690">
+  <h2 class="e script center" style="--dl:120;--dt:104;--dw:1126;--ml:-4;--mt:62;--mw:401;--df:106.667;--dlh:116;--mf:64;--mlh:76">Counting down <br class="mb">to forever</h2>
+  <ul class="e cd" style="--dl:119;--dt:300;--dw:1128;--ml:30;--mt:236;--mw:333"><li class="cd-unit"><span class="cd-frame"><img src="public/templates/wedding-ink-bloom/frame.svg" alt=""><b class="cd-num script nofx" data-u="d">–</b></span><span class="roca bold cd-label">Days</span></li><li class="cd-unit"><span class="cd-frame"><img src="public/templates/wedding-ink-bloom/frame.svg" alt=""><b class="cd-num script nofx" data-u="h">–</b></span><span class="roca bold cd-label">Hours</span></li><li class="cd-unit"><span class="cd-frame"><img src="public/templates/wedding-ink-bloom/frame.svg" alt=""><b class="cd-num script nofx" data-u="m">–</b></span><span class="roca bold cd-label">Minutes</span></li><li class="cd-unit"><span class="cd-frame"><img src="public/templates/wedding-ink-bloom/frame.svg" alt=""><b class="cd-num script nofx" data-u="s">–</b></span><span class="roca bold cd-label">Seconds</span></li></ul>
+  <p class="e script center cd-done" style="--dl:120;--dt:330;--dw:1126;--ml:-4;--mt:300;--mw:401;--df:150;--dlh:160;--mf:76;--mlh:84">Today’s the day!</p>
+</section>
+<section class="photo2" style="--bg:#faf5eb;--dsh:768;--msh:220.955">
+  <div class="e photo" style="--dl:0;--dt:0;--dw:1366;--dh:768;--ml:0;--mt:0;--mw:393;--mh:220.955" data-name="couple photo 2"><img src="public/templates/wedding-ink-bloom/demo-photo-2.jpg" alt="Nour and Amir"></div>
+</section>
+<section class="rsvp" id="rsvp" style="--bg:#faf5eb">
+  <header class="rs-band">
+    <img class="rs-badge" src="public/templates/wedding-ink-bloom/badge.svg" alt="">
+    <h2 class="roca bold rs-head">We’d love to know <br>if you can make it.</h2>
+  </header>
+  <div class="rs-body">
+    <div class="rs-main">
+      <p class="rs-title"><span class="script one">Will you be there?</span></p>
+      <form class="rs-form" novalidate>
+        <div class="rs-choices" role="group" aria-label="Will you be there?">
+          <button type="button" class="rs-choice" data-a="1" aria-pressed="false">Joyfully accepts</button>
+          <button type="button" class="rs-choice" data-a="0" aria-pressed="false">Regretfully declines</button>
+        </div>
+        <div class="rs-count" hidden>
+          <span class="rs-label" id="rs-count-label">Guests, you included <small>(up to 3)</small></span>
+          <div class="rs-stepper" role="group" aria-labelledby="rs-count-label">
+            <button type="button" data-step="-1" aria-label="One guest fewer">−</button>
+            <output aria-live="polite">3</output>
+            <button type="button" data-step="1" aria-label="One guest more">+</button>
+          </div>
+        </div>
+        <label class="rs-label" for="rs-note">A note for the couple <small>(optional)</small></label>
+        <textarea id="rs-note" rows="3" maxlength="1000"></textarea>
+        <p class="rs-error" role="alert"></p>
+        <button type="submit" class="rs-send">Send reply</button>
+      </form>
+      <div class="rs-done" role="status" hidden>
+        <p class="script rs-done-title"></p>
+        <p class="rs-done-text"></p>
+        <button type="button" class="rs-change">Change my reply</button>
+      </div>
+    </div>
+    <div class="rs-art art" data-name="two black daisies"><img src="public/templates/wedding-ink-bloom/daisies.svg" alt="" onerror="this.remove()"></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  // Prototype only: the app version reuses the shared countdown and RSVP logic.
+  // Add ?date=2020-01-01T00:00 to see the countdown after the day arrives,
+  // or ?empty to see what shows before the host fills in the date and venue.
+  const target = new Date(new URLSearchParams(location.search).get("date") || "2027-09-18T18:00").getTime();
+  const box = document.querySelector(".countdown"), num = (k) => box.querySelector(`[data-u="${k}"]`);
+  const tick = () => {
+    const s = Math.max(0, Math.floor((target - Date.now()) / 1000));
+    box.classList.toggle("over", s === 0);
+    const set = (k, v) => { num(k).textContent = v; };
+    const days = String(Math.floor(s / 86400));
+    set("d", days); num("d").classList.toggle("long", days.length > 3);
+    set("h", String(Math.floor(s / 3600) % 24).padStart(2, "0"));
+    set("m", String(Math.floor(s / 60) % 60).padStart(2, "0"));
+    set("s", String(s % 60).padStart(2, "0"));
+  };
+  if (new URLSearchParams(location.search).has("empty")) {
+    document.querySelector(".when").textContent = "Date coming soon";
+    document.querySelector(".where").textContent = "Venue coming soon";
+    document.querySelector(".map").remove();
+    box.remove();
+  } else { tick(); setInterval(tick, 1000); }
+
+  const $ = (q) => document.querySelector(".rsvp " + q), MAX = 3;
+  let attending = null, guests = MAX;
+  const draw = () => {
+    document.querySelectorAll(".rs-choice").forEach((b) => b.setAttribute("aria-pressed", String(attending !== null && b.dataset.a === (attending ? "1" : "0"))));
+    $(".rs-count").hidden = !attending;
+    $("output").textContent = guests;
+    $('[data-step="-1"]').disabled = guests <= 1; $('[data-step="1"]').disabled = guests >= MAX;
+  };
+  document.querySelectorAll(".rs-choice").forEach((b) => b.addEventListener("click", () => { attending = b.dataset.a === "1"; $(".rs-error").textContent = ""; draw(); }));
+  document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => { guests = Math.min(MAX, Math.max(1, guests + Number(b.dataset.step))); draw(); }));
+  $(".rs-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (attending === null) { $(".rs-error").textContent = "Please choose whether you're coming."; return; }
+    $(".rs-done-title").textContent = attending ? "Yay!" : "We'll miss you.";
+    $(".rs-done-text").textContent = attending ? "We can't wait to celebrate with you. " + (guests === 1 ? "You're coming." : `You're coming, ${guests} of you.`) : "Thank you for letting us know.";
+    $(".rs-form").hidden = true; $(".rs-done").hidden = false; $(".rs-change").focus({ preventScroll: true });
+  });
+  $(".rs-change").addEventListener("click", () => { $(".rs-done").hidden = true; $(".rs-form").hidden = false; $(".rs-choice").focus({ preventScroll: true }); });
+  draw();
+})();
+</script>
+</body>
+</html>
