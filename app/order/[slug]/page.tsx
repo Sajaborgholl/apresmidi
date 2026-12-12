@@ -1,6 +1,6 @@
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { notFound } from "next/navigation";
-import { getTemplateBySlug, type TemplateFieldManifest } from "@/lib/templates/registry";
+import { getTemplateBySlug, isPrivateTemplate, type TemplateFieldManifest } from "@/lib/templates/registry";
 import CustomizePanel from "./_components/CustomizePanel";
 
 // Fallback if a template row exists in the database but somehow has no
@@ -22,6 +22,8 @@ export default async function OrderPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  // One-off private designs can't be ordered.
+  if (isPrivateTemplate(slug)) notFound();
   const supabaseAdmin = getSupabaseAdmin();
 
   const { data: template } = await supabaseAdmin

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isPrivateTemplate } from "@/lib/templates/registry";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -21,7 +22,7 @@ type Params = Promise<{ category: string; slug: string }>;
 
 export async function generateStaticParams() {
   const rows = mustQuery(await getSupabaseAdmin().from("templates").select("slug, category"), "template slugs");
-  return (rows ?? []).map((r) => ({ category: r.category, slug: r.slug }));
+  return (rows ?? []).filter((r) => !isPrivateTemplate(r.slug)).map((r) => ({ category: r.category, slug: r.slug }));
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -58,6 +59,8 @@ function colorFor(slug: string) {
 
 export default async function TemplateDetailPage({ params }: { params: Params }) {
   const { category, slug } = await params;
+  // One-off private designs have no public page.
+  if (isPrivateTemplate(slug)) notFound();
   const supabaseAdmin = getSupabaseAdmin();
 
   // maybeSingle, not single: a missing row is a 404, while a real database

@@ -42,7 +42,7 @@ export default function CustomizePreviewPage() {
   }, []);
 
   const entry = getTemplateBySlug(params.slug as string);
-  if (!entry) return null;
+  if (!entry || entry.private) return null;
 
   if (!invite) {
     return <p style={{ padding: 24, fontFamily: "sans-serif", color: "#999" }}>Loading preview…</p>;

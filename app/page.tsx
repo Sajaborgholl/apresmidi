@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isPrivateTemplate } from "@/lib/templates/registry";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { mustQuery } from "@/lib/mustQuery";
 import HeroPreview from "./_components/HeroPreview";
@@ -45,10 +46,12 @@ export default async function Home() {
   // Hides Baptism for now (see lib/categories.ts); the template pages share it.
   const categories: CategoryRow[] = await getVisibleCategories(supabaseAdmin);
 
-  const templateRows = mustQuery(
+  const allTemplateRows = mustQuery(
     await supabaseAdmin.from("templates").select("id, slug, name, category, thumbnail_url, video_url"),
     "templates",
   );
+  // One-off private designs (registry `private`) are never shown.
+  const templateRows = (allTemplateRows ?? []).filter((t) => !isPrivateTemplate(t.slug));
 
   // Group templates by category so each occasion row can show up to 3 real
   // templates. Categories with fewer than 3 (or zero) templates get

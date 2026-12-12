@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { getTemplateBySlug } from "@/lib/templates/registry";
+import { getTemplateBySlug, isPrivateTemplate } from "@/lib/templates/registry";
 import { slugify } from "./_lib/slugify";
 import { redirect } from "next/navigation";
 import { createWhishPayment } from "@/lib/whish";
@@ -84,6 +84,10 @@ async function saveDraftInvite(templateSlug: string, formData: FormData): Promis
   }
   // Required now: every message, the calendar button and the reply deadline
   // rely on it, and every photo slot, since the designs are built around them.
+  // One-off private designs can't be ordered.
+  if (isPrivateTemplate(templateSlug)) {
+    throw new OrderInputError("This design isn't available anymore — please pick another one.");
+  }
   const templateFields = getTemplateBySlug(templateSlug)?.fields;
   if (templateFields?.event_date && !eventDate) {
     throw new OrderInputError("Please choose the event date and time.");

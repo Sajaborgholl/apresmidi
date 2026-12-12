@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isPrivateTemplate } from "@/lib/templates/registry";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -57,7 +58,8 @@ export default async function CategoryPage({ params }: { params: Params }) {
     supabaseAdmin.from("invites").select("template_id, slug").eq("is_demo", true),
     getVisibleCategories(supabaseAdmin),
   ]);
-  const templateRows = mustQuery(templateResult, "templates");
+  // One-off private designs (registry `private`) are never listed.
+  const templateRows = (mustQuery(templateResult, "templates") ?? []).filter((t) => !isPrivateTemplate(t.slug));
   const demoRows = mustQuery(demoResult, "demo invites");
   const demoSlugByTemplateId: Record<string, string> = {};
   for (const d of demoRows ?? []) {

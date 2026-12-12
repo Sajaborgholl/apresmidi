@@ -13,6 +13,7 @@ import BacheloretteDoodle from "@/app/i/[slug]/_designs/BacheloretteDoodle";
 import BirthdayDisco from "@/app/i/[slug]/_designs/BirthdayDisco";
 import BirthdayCreamPink from "@/app/i/[slug]/_designs/BirthdayCreamPink";
 import BirthdayRetroPolaroid from "@/app/i/[slug]/_designs/BirthdayRetroPolaroid";
+import BirthdaySabine18 from "@/app/i/[slug]/_designs/BirthdaySabine18";
 
 // Moved here from app/i/[slug]/_designs/registry.ts: this used to be
 // "page-only" code for the invite-rendering route, but the customize page
@@ -72,6 +73,10 @@ export type TemplateEntry = {
   // the live invitation (opening card, butterfly and all), instead of in
   // `embedded` mode. For designs whose opening is part of what's being sold.
   fullPreview?: boolean;
+  // A one-off design made for a single host's own invite: kept out of the
+  // gallery, the template pages and the order flow (it can't be bought).
+  // Its invite is created by hand (see the design's file).
+  private?: boolean;
 };
 
 export const TEMPLATE_REGISTRY: TemplateEntry[] = [
@@ -251,8 +256,28 @@ export const TEMPLATE_REGISTRY: TemplateEntry[] = [
       dress_code: true,
     },
   },
+  {
+    slug: "birthday-sabine-18",
+    name: "Sabine's 18th",
+    category: "birthday",
+    component: BirthdaySabine18,
+    previewBackground: "#e6ded3",
+    private: true,
+    fields: {
+      host_names: true,
+      event_date: true,
+      venue_name: true,
+      venue_map_url: true,
+      photoCount: 1,
+    },
+  },
 ];
 
 export function getTemplateBySlug(slug: string | undefined | null): TemplateEntry | undefined {
   return TEMPLATE_REGISTRY.find((t) => t.slug === slug);
+}
+
+// True for one-off designs that must not be listed or ordered (TemplateEntry.private).
+export function isPrivateTemplate(slug: string | undefined | null): boolean {
+  return Boolean(getTemplateBySlug(slug)?.private);
 }
