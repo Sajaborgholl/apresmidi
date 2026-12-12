@@ -33,7 +33,11 @@ export type DashboardRsvp = {
 export type DashboardGuest = {
   id: string;
   name: string;
-  phone: string;
+  // Null for a guest who replied through the shared link (and whose number
+  // the host hasn't added): nothing can be sent to them on WhatsApp.
+  phone: string | null;
+  // "host": added by the host. "link": replied through the shared link.
+  source: "host" | "link";
   seats: number;
   token: string;
   first_opened_at: string | null;
@@ -66,15 +70,17 @@ export type SendingState = {
 };
 
 // Guests who haven't been sent their invitation yet (nothing sent, or the
-// last attempt failed or was stopped).
+// last attempt failed or was stopped). Never a guest with no number: they
+// came through the shared link and have the invitation already.
 export function notYetInvited(g: DashboardGuest) {
+  if (!g.phone) return false;
   return !g.delivery || g.delivery.status === "failed" || g.delivery.status === "cancelled";
 }
 
 // Guests a reminder can go to: their WhatsApp message arrived and they
 // haven't replied. (sendReminders also skips anyone reminded in the last day.)
 export function canRemind(g: DashboardGuest) {
-  return !g.reply && g.delivery !== null && ["sent", "delivered", "read"].includes(g.delivery.status);
+  return !g.reply && Boolean(g.phone) && g.delivery !== null && ["sent", "delivered", "read"].includes(g.delivery.status);
 }
 
 export function summarizeGuests(guests: DashboardGuest[]) {

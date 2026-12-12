@@ -7,7 +7,7 @@ import type { Invite } from "@/lib/types";
 import { wallClockDate } from "@/lib/calendar";
 import { MAX_RSVP_MESSAGE_LENGTH, type InviteGuest } from "@/lib/guestRules";
 import { useHydrated } from "@/lib/useHydrated";
-import { RsvpByInvitationNote, useGuestRsvp } from "./guestRsvp";
+import { RsvpByInvitationNote, RsvpNameField, useGuestRsvp } from "./guestRsvp";
 
 // Sabine's 18th — a private, one-off design (not in the gallery, can't be
 // ordered: `private` in the registry). Ported from the owner's standalone
@@ -313,7 +313,8 @@ function Reply({ invite, guest }: { invite: Invite; guest: InviteGuest | null })
             ) : (
               <>
                 <div className={done ? "gone" : undefined} aria-hidden={done ? true : undefined} inert={done ? true : undefined}>
-                  <form ref={formRef} onSubmit={rsvp.submit} noValidate>
+                  <form ref={formRef} onSubmit={rsvp.submit} noValidate className={rsvp.needsName ? "named" : undefined}>
+                    <RsvpNameField rsvp={rsvp} plain className="notebox namebox" labelClassName="cap" placeholder="Your name" />
                     <fieldset>
                       <legend className="cap">Will you be there?</legend>
                       <div className="answers">
@@ -584,15 +585,19 @@ html:has(.s18-snap) { scroll-snap-type: y proximity; }
 
 /* The note: one thin ruled line to write on; no box when focused. */
 .s18 .notebox { width: 100%; max-width: calc(var(--u) * 470); --row: max(26px, calc(var(--u) * 44)); }
-.s18 .notebox label { display: block; }
+.s18 .notebox label, .s18 .namebox > span { display: block; }
 .s18 .notebox small { font-weight: 400; letter-spacing: 0.1em; }
-.s18 textarea {
+.s18 textarea, .s18 .namebox input {
   display: block; width: 100%; height: calc(var(--row) + 2px); margin-top: calc(var(--u) * 6); padding: 0; border: 0; border-radius: 0; outline: none; resize: none; overflow-y: auto; scrollbar-width: none;
   background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--row) - 1px), rgba(74, 71, 68, 0.35) calc(var(--row) - 1px) var(--row));
   font: inherit; font-size: max(16px, calc(var(--u) * 22)); line-height: var(--row); text-align: center; color: var(--ink);
   -webkit-tap-highlight-color: transparent; -webkit-appearance: none; appearance: none;
 }
-.s18 textarea:focus { outline: none; box-shadow: none; background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--row) - 1.5px), var(--ink) calc(var(--row) - 1.5px) var(--row)); }
+.s18 .namebox input { overflow: hidden; text-overflow: ellipsis; }
+/* The placeholder only shows on the smallest cards, where the label above
+   the line is hidden to keep the reply card from crowding. */
+.s18 .namebox input::placeholder { color: transparent; }
+.s18 textarea:focus, .s18 .namebox input:focus { outline: none; box-shadow: none; background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--row) - 1.5px), var(--ink) calc(var(--row) - 1.5px) var(--row)); }
 
 .s18 .error { margin: calc(var(--u) * -14) 0; min-height: max(14px, calc(var(--u) * 22)); font-size: max(12px, calc(var(--u) * 18)); color: #a3204f; }
 
@@ -631,6 +636,11 @@ html:has(.s18-snap) { scroll-snap-type: y proximity; }
   .s18 .answers { gap: 0; }
   .s18 .ans { padding-inline: 12px; }
   .s18 .lead p:not(.dear) { max-width: none; }
+  .s18 .namebox > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .s18 .namebox input { margin-top: 0; }
+  .s18 .slot form.named { gap: calc(var(--u) * 18); }
+  .s18 .slot form.named .namebox { margin-top: calc(var(--u) * 14); }
+  .s18 .namebox input::placeholder { color: var(--ink); opacity: 0.5; font-size: max(11px, calc(var(--u) * 15)); font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
 }
 
 /* ---------- Motion ---------- */

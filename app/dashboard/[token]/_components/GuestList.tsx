@@ -10,6 +10,7 @@ import {
   Checks,
   Copy,
   DownloadSimple,
+  LinkSimple,
   MagnifyingGlass,
   PaperPlaneTilt,
   PencilSimple,
@@ -47,6 +48,8 @@ export type OpenSheet = "add" | SendMode | null;
 // WhatsApp's own ticks, so it never looks like the (filled) reply badge.
 function DeliveryBadge({ guest }: { guest: DashboardGuest }) {
   const d = guest.delivery;
+  // Replied through the shared link: nothing was sent to them.
+  if (!d && guest.source === "link") return <Badge tone="outline" icon={<LinkSimple size={12} weight="bold" />}>Shared link</Badge>;
   if (!d) return <Badge tone="outline">Not sent</Badge>;
   const what = d.kind === "reminder" ? "Reminder" : "Invite";
   switch (d.status) {
@@ -104,6 +107,7 @@ export default function GuestList({
   event,
   subtitle,
   initialSheet,
+  openLink,
 }: {
   token: string;
   guests: DashboardGuest[];
@@ -115,6 +119,8 @@ export default function GuestList({
   subtitle: ReactNode;
   // From ?add=1 / ?send=… links on the Overview.
   initialSheet: OpenSheet;
+  // The "One link for everyone" card, shown above the list.
+  openLink?: ReactNode;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -148,7 +154,7 @@ export default function GuestList({
     const q = query.trim().toLowerCase();
     const qDigits = q.replace(/\D/g, "");
     const shown = guests.filter((g) => {
-      const matches = !q || g.name.toLowerCase().includes(q) || (qDigits !== "" && g.phone.includes(qDigits));
+      const matches = !q || g.name.toLowerCase().includes(q) || (qDigits !== "" && Boolean(g.phone?.includes(qDigits)));
       return (filter === "all" || filter === status(g)) && matches;
     });
     // "added" keeps the server's order (oldest first).
@@ -230,7 +236,7 @@ export default function GuestList({
       ["Name", "WhatsApp", "Seats", "Reply", "Coming", "Message", "Opened", "Personal link"],
       list.map((g) => [
         sheetText(g.name),
-        formatPhone(g.phone),
+        g.phone ? formatPhone(g.phone) : "",
         g.seats,
         !g.reply ? "Waiting" : g.reply.attending ? "Coming" : "Not coming",
         g.reply?.attending ? g.reply.guest_count : 0,
@@ -282,7 +288,7 @@ export default function GuestList({
       { label: "View their invitation", icon: <ArrowSquareOut size={16} />, href: `${viewBase}${g.token}?host=1` },
       { label: "Copy personal link", icon: <Copy size={16} />, onSelect: () => copyLink(g) },
     ];
-    if (!notYetInvited(g) && g.delivery?.status !== "queued" && g.delivery?.status !== "sending") {
+    if (g.phone && !notYetInvited(g) && g.delivery?.status !== "queued" && g.delivery?.status !== "sending") {
       items.push({ label: "Send invitation again", icon: <PaperPlaneTilt size={16} />, onSelect: () => sender.send([g.id]) });
     }
     items.push(
@@ -327,6 +333,8 @@ export default function GuestList({
           </Button>
         </div>
       )}
+
+      {openLink}
 
       <section className="rounded-[20px] border border-[var(--line)] bg-white">
         {/* ---------- Toolbar ---------- */}
@@ -438,7 +446,7 @@ export default function GuestList({
                       <div className="min-w-0">
                         <p className="truncate text-[14px] font-semibold">{g.name}</p>
                         <p className="truncate text-[13px] tabular-nums text-[var(--ink)]/65">
-                          {formatPhone(g.phone)}
+                          {g.phone ? formatPhone(g.phone) : "No number"}
                           <span className="md:hidden">
                             {" "}
                             · {g.seats} seat{g.seats === 1 ? "" : "s"}

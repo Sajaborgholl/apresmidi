@@ -4,7 +4,7 @@ import { wallClockDate } from "@/lib/calendar";
 import { useEffect, useRef, useState } from "react";
 import type { Invite } from "@/lib/types";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 import Reveal from "@/app/_components/Reveal";
 
 // Martini Bachelorette — ported from template-bachelorette-martini-prototype.html,
@@ -164,6 +164,7 @@ export default function BacheloretteMartini({ invite, guest = null }: { invite: 
                   <p className="bm-from">{guest.name}</p>
                 </div>
               )}
+              <RsvpNameField rsvp={rsvp} className="rsvp-note-field" />
 
               <div>
                 <span className="bm-label">Attending</span>

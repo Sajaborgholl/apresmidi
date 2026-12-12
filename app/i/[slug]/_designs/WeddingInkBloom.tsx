@@ -7,7 +7,7 @@ import type { Invite } from "@/lib/types";
 import { parseWallClock, wallClockDate } from "@/lib/calendar";
 import { MAX_RSVP_MESSAGE_LENGTH, type InviteGuest } from "@/lib/guestRules";
 import { useHydrated } from "@/lib/useHydrated";
-import { GuestWelcome, RsvpByInvitationNote, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 // Ink Bloom Wedding — cloned from the owner's Canva site
 // (apresmidi.my.canva.site/dahctqpr900): flat pink/yellow/green blocks, black
@@ -269,6 +269,7 @@ function InkRsvp({ guest }: { guest: InviteGuest | null }) {
             </div>
           ) : (
             <form className="ib-form" onSubmit={rsvp.submit}>
+              <RsvpNameField rsvp={rsvp} plain className="ib-name" labelClassName="ib-label" />
               <div className="ib-choices" role="group" aria-label="Will you be there?">
                 {(
                   [
@@ -625,7 +626,8 @@ h2.ib-e.ib-script { height: auto; rotate: none; }
 .ib-rsvp-main .ib-stepper button { width: 48px; background: #ffd5c9; font-size: 24px; line-height: 1; }
 .ib-rsvp-main .ib-stepper button:disabled { opacity: 0.4; cursor: default; }
 .ib-stepper output { min-width: 52px; text-align: center; font-size: 24px; font-weight: 650; }
-.ib-form textarea { width: 100%; padding: 10px 14px; border: 2px solid #000; border-radius: 0; background: #fff; font: inherit; font-size: max(16px, 1em); color: #000; resize: vertical; }
+.ib-name { display: grid; gap: calc(var(--u) * 14 + 4px); width: 100%; }
+.ib-form textarea, .ib-name input { width: 100%; padding: 10px 14px; border: 2px solid #000; border-radius: 0; background: #fff; font: inherit; font-size: max(16px, 1em); color: #000; resize: vertical; }
 .ib-error { color: #a3180c; font-weight: 650; }
 .ib-rsvp-main .ib-send { padding: 10px 40px; background: #ff877d; font-weight: 650; }
 .ib-rsvp-main .ib-send:disabled { opacity: 0.6; cursor: default; }

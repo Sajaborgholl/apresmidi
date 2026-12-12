@@ -8,7 +8,7 @@ import { parseWallClock } from "@/lib/calendar";
 import { useHydrated } from "@/lib/useHydrated";
 import SaveTheDate from "./SaveTheDate";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 // Retro Airmail Wedding — cloned from the Canva "Save the date" site
 // (apresmidi.my.canva.site/save-the-date). Every element sits at the exact
@@ -398,6 +398,14 @@ function RetroRsvp({ invite, date, guest }: { invite: Invite; date: string | nul
                   <p className="ra-rsvp-from">{guest.name}</p>
                 </>
               )}
+              <RsvpNameField
+                rsvp={rsvp}
+                label="From"
+                plain
+                className="ra-rsvp-side"
+                labelClassName="ra-rsvp-label"
+                inputClassName="ra-rsvp-name"
+              />
 
               <fieldset className="ra-rsvp-stamps">
                 <legend className="ra-rsvp-label">Will you be there?</legend>

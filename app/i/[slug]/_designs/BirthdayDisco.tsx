@@ -3,7 +3,7 @@
 import { wallClockDate } from "@/lib/calendar";
 import type { Invite } from "@/lib/types";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 // Birthday Disco — ported from the approved static mockup
 // (template-disco-birthday-prototype.html): same pink disco look, but the
@@ -198,6 +198,7 @@ export default function BirthdayDisco({
                 <p className="bd-guest-name">{guest.name}</p>
               </div>
             )}
+            <RsvpNameField rsvp={rsvp} className="rsvp-note-field" />
 
             <div className="bd-attend-row" role="group" aria-label="Attending">
               <button

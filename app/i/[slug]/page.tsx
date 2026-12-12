@@ -3,10 +3,11 @@ import { InvitePageBody, loadPublicInvite } from "./_lib/invitePage";
 
 export const dynamic = "force-dynamic";
 
-// The general invitation link. It shows the invitation, but RSVPs come only
-// through each guest's personal link (/i/<slug>/g/<token>), which the host
-// sends from their dashboard — so here the templates show "RSVP through the
-// personal invitation you received" instead of a form. Demo invitations
+// The general (view-only) invitation link. It shows the invitation, but RSVPs
+// come through each guest's personal link (/i/<slug>/g/<token>) or the
+// invite's shared reply link (/i/<slug>/r/<code>), both from the host's
+// dashboard — so here the templates show "RSVP through the invitation link
+// you received" instead of a form. Demo invitations
 // (homepage, template pages) show a sample guest so visitors see the
 // personal RSVP; their replies aren't saved.
 export default async function InvitePage({

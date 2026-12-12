@@ -53,7 +53,7 @@ export const getDashboardGuests = cache(async (inviteId: string): Promise<Dashbo
   const [{ data: guests }, { data: replies }, { data: messages }] = await Promise.all([
     supabaseAdmin
       .from("guests")
-      .select("id, name, phone, seats, token, first_opened_at, last_opened_at, open_count, created_at")
+      .select("id, name, phone, seats, token, source, first_opened_at, last_opened_at, open_count, created_at")
       .eq("invite_id", inviteId)
       .order("created_at", { ascending: true }),
     supabaseAdmin
@@ -73,7 +73,7 @@ export const getDashboardGuests = cache(async (inviteId: string): Promise<Dashbo
   const byGuest = new Map((replies ?? []).map((r) => [r.guest_id as string, r]));
   // Only messages to the guest's current number count: after the host
   // changes a number, the guest shows as "Not sent" until it's sent there.
-  const phoneOf = new Map((guests ?? []).map((g) => [g.id as string, g.phone as string]));
+  const phoneOf = new Map((guests ?? []).map((g) => [g.id as string, g.phone as string | null]));
   const latestMessage = new Map<string, NonNullable<typeof messages>[number]>();
   for (const m of messages ?? []) {
     if (m.guest_id && !latestMessage.has(m.guest_id) && m.to_phone === phoneOf.get(m.guest_id)) latestMessage.set(m.guest_id, m);
@@ -83,6 +83,7 @@ export const getDashboardGuests = cache(async (inviteId: string): Promise<Dashbo
     const m = latestMessage.get(g.id);
     return {
       ...g,
+      source: g.source === "link" ? ("link" as const) : ("host" as const),
       delivery: m
         ? {
             kind: m.kind as "invite" | "reminder",
@@ -144,3 +145,16 @@ export const getDashboardRsvps = cache(async (inviteId: string): Promise<Dashboa
     .order("created_at", { ascending: false });
   return data ?? [];
 });
+
+// The invite's shared reply link ("One link for everyone" in Guests): its code
+// while it's on (null: off), and the people one reply may count. Read apart
+// from getDashboardInvite so the rest of the dashboard never depends on it.
+export async function getOpenLinkState(inviteId: string): Promise<{ code: string | null; seats: number }> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("invites")
+    .select("open_rsvp_token, open_rsvp_seats")
+    .eq("id", inviteId)
+    .maybeSingle();
+  if (error) console.error("getOpenLinkState: failed", error);
+  return { code: data?.open_rsvp_token ?? null, seats: data?.open_rsvp_seats ?? 1 };
+}

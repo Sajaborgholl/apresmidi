@@ -118,7 +118,9 @@ export async function sendInvitations(token: string, guestIds: string[], consent
     .from("guests")
     .select("id, name, phone, seats, token")
     .eq("invite_id", invite.id)
-    .in("id", ids);
+    .in("id", ids)
+    // Guests who replied through the shared link have no number.
+    .not("phone", "is", null);
 
   const pending = await guestsWithPending(invite.id);
   const rows = (guests ?? [])
@@ -160,7 +162,7 @@ export async function sendReminders(token: string, guestIds?: string[]): Promise
   if (!(await rateLimit("dash-send", token, 30, 10 * 60))) return { error: TOO_FAST };
 
   const supabaseAdmin = getSupabaseAdmin();
-  let query = supabaseAdmin.from("guests").select("id, name, phone, seats, token").eq("invite_id", invite.id);
+  let query = supabaseAdmin.from("guests").select("id, name, phone, seats, token").eq("invite_id", invite.id).not("phone", "is", null);
   const ids = guestIds ? cleanIds(guestIds) : null;
   if (ids) query = query.in("id", ids);
   const [{ data: guests }, { data: replies }, { data: messages }] = await Promise.all([

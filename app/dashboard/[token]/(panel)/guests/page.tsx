@@ -1,10 +1,13 @@
-import { BASE_URL, getDashboardGuests, getDashboardInvite, getEarlierRsvps, getSendingState } from "../../_lib/data";
+import { BASE_URL, getDashboardGuests, getDashboardInvite, getEarlierRsvps, getOpenLinkState, getSendingState } from "../../_lib/data";
 import { summarizeGuests } from "../../_lib/format";
 import GuestList, { type OpenSheet } from "../../_components/GuestList";
 import GuestsTable from "../../_components/GuestsTable";
+import OpenLinkCard from "../../_components/OpenLinkCard";
 
-// The host's guest list: each guest gets a personal invitation link showing
-// their name and seats, and replies come back here.
+// The host's guest list. Two ways to invite: personal invitations (each guest
+// gets their own link showing their name and seats) and one shared link for
+// everyone (guests write their name when they reply). Replies from both come
+// back here.
 export default async function DashboardGuestsPage({
   params,
   searchParams,
@@ -15,10 +18,11 @@ export default async function DashboardGuestsPage({
   const { token } = await params;
   const { add, send } = await searchParams;
   const invite = await getDashboardInvite(token);
-  const [guests, earlier, sending] = await Promise.all([
+  const [guests, earlier, sending, openLink] = await Promise.all([
     getDashboardGuests(invite.id),
     getEarlierRsvps(invite.id),
     getSendingState(invite.id),
+    getOpenLinkState(invite.id),
   ]);
   const { seatsInvited, seatsConfirmed, total } = summarizeGuests(guests);
   // The Overview's "next step" links straight into a panel.
@@ -34,9 +38,18 @@ export default async function DashboardGuestsPage({
         sending={sending}
         event={{ hostNames: invite.host_names, category: invite.template?.category ?? null, eventDate: invite.event_date }}
         initialSheet={initialSheet}
+        openLink={
+          <OpenLinkCard
+            token={token}
+            linkBase={`${BASE_URL}/i/${invite.slug}/r/`}
+            hostNames={invite.host_names}
+            code={openLink.code}
+            seats={openLink.seats}
+          />
+        }
         subtitle={
           total === 0 ? (
-            "Add the people you're inviting. Each one gets their own invitation link."
+            "Send personal invitations, or one link for everyone."
           ) : (
             <>
               <span>

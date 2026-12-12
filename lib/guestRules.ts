@@ -32,6 +32,10 @@ export type InviteGuest = {
   closed?: boolean;
   // The host's reply deadline, "YYYY-MM-DD", shown as "Please reply by …".
   replyBy?: string | null;
+  // The shared reply link (/i/<slug>/r/<code>): there's no guest yet, so the
+  // form asks for their name (rsvp.needsName) and the first reply creates
+  // the guest. The page passes a stand-in with name "" and the link's seats.
+  open?: { code: string };
 };
 
 // The guest on demo invitations (homepage, template pages) and the customize
@@ -46,14 +50,27 @@ export const SAMPLE_GUEST: InviteGuest = {
   demo: true,
 };
 
+// phone is "" only from checkGuest's `phoneOptional` (a guest who replied
+// through the shared link and still has no number): stored as null.
 export type GuestInput = { name: string; phone: string; seats: number };
+
+// A guest's name as typed: inner whitespace collapsed, trimmed. Shared by the
+// host's forms and the shared link's reply form.
+export function cleanGuestName(raw: unknown): string {
+  return String(raw ?? "").replace(/\s+/g, " ").trim();
+}
 
 // Cleans and checks one guest as typed by the host (a form row, a spreadsheet
 // line or a picked contact). `phone` must already include the country code;
 // formatting characters (spaces, dashes, +, parentheses) are dropped.
 // Returns the cleaned guest, or the problem written for the host.
-export function checkGuest(raw: { name?: unknown; phone?: unknown; seats?: unknown }): { guest: GuestInput } | { error: string } {
-  const name = String(raw.name ?? "").replace(/\s+/g, " ").trim();
+// `phoneOptional`: editing a guest who replied through the shared link, who
+// may stay without a number (phone comes back as "").
+export function checkGuest(
+  raw: { name?: unknown; phone?: unknown; seats?: unknown },
+  { phoneOptional = false }: { phoneOptional?: boolean } = {}
+): { guest: GuestInput } | { error: string } {
+  const name = cleanGuestName(raw.name);
   if (!name) return { error: "Add the guest's name." };
   if (name.length > MAX_LENGTH.personName) return { error: `Names can be at most ${MAX_LENGTH.personName} characters.` };
 
@@ -61,17 +78,28 @@ export function checkGuest(raw: { name?: unknown; phone?: unknown; seats?: unkno
   // "00961…" is the same as "+961…".
   if (phone.startsWith("00")) phone = phone.slice(2);
   phone = phone.replace(/\D/g, "");
+  if (phoneOptional && phone === "") {
+    const seats = checkSeats(raw.seats);
+    return typeof seats === "number" ? { guest: { name, phone: "", seats } } : seats;
+  }
   if (phone.length < WHATSAPP_DIGITS.min || phone.length > WHATSAPP_DIGITS.max) {
     return { error: "Enter a full WhatsApp number with the country code (e.g. +961 70 123 456)." };
   }
 
-  const seatsText = String(raw.seats ?? "").trim();
+  const seats = checkSeats(raw.seats);
+  if (typeof seats !== "number") return seats;
+
+  return { guest: { name, phone, seats } };
+}
+
+// Seats as typed (empty means 1), or the problem written for the host.
+export function checkSeats(raw: unknown): number | { error: string } {
+  const seatsText = String(raw ?? "").trim();
   const seats = seatsText === "" ? 1 : Number(seatsText);
   if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS_PER_GUEST) {
     return { error: `Seats must be a whole number from 1 to ${MAX_SEATS_PER_GUEST}.` };
   }
-
-  return { guest: { name, phone, seats } };
+  return seats;
 }
 
 // "+961 70 123 456"-style display of stored digits, for the dashboard. Only

@@ -132,19 +132,22 @@ export async function updateGuest(token: string, guestId: string, raw: Partial<G
   if (!inviteId) return { error: NOT_AVAILABLE };
   if (!(await allowed(token))) return { error: TOO_FAST };
 
-  const checked = checkGuest(raw ?? {});
-  if ("error" in checked) return { error: checked.error };
-
   const supabaseAdmin = getSupabaseAdmin();
   const { data: before } = await supabaseAdmin
     .from("guests")
-    .select("phone")
+    .select("phone, source")
     .eq("id", String(guestId))
     .eq("invite_id", inviteId)
     .maybeSingle();
+
+  // Guests who replied through the shared link may stay without a number.
+  const checked = checkGuest(raw ?? {}, { phoneOptional: before?.source === "link" });
+  if ("error" in checked) return { error: checked.error };
+  const phone = checked.guest.phone || null;
+
   const { data: guest, error } = await supabaseAdmin
     .from("guests")
-    .update(checked.guest)
+    .update({ ...checked.guest, phone })
     .eq("id", String(guestId))
     .eq("invite_id", inviteId)
     .select("id")
@@ -159,7 +162,7 @@ export async function updateGuest(token: string, guestId: string, raw: Partial<G
   // A new number: anything still queued would go to the old one. The
   // dashboard only counts messages sent to the current number, so the guest
   // shows as "Not sent" until the host sends to the new number.
-  if (before && before.phone !== checked.guest.phone) {
+  if (before?.phone && before.phone !== phone) {
     const stopped = await cancelQueuedFor(inviteId, guest.id);
     notes.push(
       `${checked.guest.name}'s number changed${stopped ? " and the message waiting to go to the old number was stopped" : ""}. Send their invitation again to reach the new number.`

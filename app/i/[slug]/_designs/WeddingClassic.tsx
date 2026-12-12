@@ -3,7 +3,7 @@
 import { wallClockDate } from "@/lib/calendar";
 import type { Invite } from "@/lib/types";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 // Wedding Classic — replaced with the black-and-white editorial design
 // (script headline + photo banner + Where/When + RSVP), matching the
@@ -116,6 +116,7 @@ export default function WeddingClassic({ invite, guest = null }: { invite: Invit
                   <p className="wc-rsvp-from">{guest.name}</p>
                 </div>
               )}
+              <RsvpNameField rsvp={rsvp} className="rsvp-note-field" />
 
               <div className="wc-attend-row">
                 <button

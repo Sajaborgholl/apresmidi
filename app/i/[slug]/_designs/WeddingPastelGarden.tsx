@@ -15,7 +15,7 @@ import type { Invite } from "@/lib/types";
 import { parseWallClock } from "@/lib/calendar";
 import { MAX_RSVP_MESSAGE_LENGTH, type InviteGuest } from "@/lib/guestRules";
 import SaveTheDate from "./SaveTheDate";
-import { GuestWelcome, RsvpByInvitationNote, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 // Pastel Garden Wedding — ported from the owner's exported invitation
 // ("Ghina-Malek-Invitation.html", a built bundle of this same component). The
@@ -438,6 +438,7 @@ function Rsvp({ invite, guest }: { invite: Invite; guest: InviteGuest | null }) 
         ) : (
           <form className="sp-form" onSubmit={rsvp.submit}>
             <p className="sp-text">We would love to know if you can make it.</p>
+            <RsvpNameField rsvp={rsvp} plain className="sp-note" labelClassName="sp-small" />
             <div className="sp-choice" role="group" aria-label="Will you be there?">
               {(
                 [
@@ -873,6 +874,7 @@ body:has(.sp-root) { margin: 0; background: #f1ece3; }
 .sp-stepper button:disabled { opacity: .3; }
 .sp-stepper output { font: 400 32px/1 var(--title); min-width: 30px; }
 .sp-note { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.sp-note input { font: 300 16px/1.5 var(--body); color: var(--ink); background: rgba(255,255,255,.6); border: 1px solid rgba(63,58,54,.25); border-radius: 999px; padding: 11px 18px; }
 .sp-note textarea { font: 300 15px/1.5 var(--body); color: var(--ink); background: rgba(255,255,255,.6); border: 1px solid rgba(63,58,54,.25); border-radius: 18px; padding: 12px 14px; resize: none; }
 .sp-error { color: #9a5b4b; font-size: 14px; margin: 0; }
 .sp-form-actions { display: flex; flex-direction: column; align-items: center; gap: 4px; }

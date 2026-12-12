@@ -4,7 +4,7 @@ import { wallClockDate } from "@/lib/calendar";
 import { useEffect, useRef, useState } from "react";
 import type { Invite } from "@/lib/types";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 // Birthday Cream & Pink — ported from the approved static mockup
 // (template-birthday-cream-pink-prototype.html): recreates a Canva
@@ -302,6 +302,7 @@ export default function BirthdayCreamPink({
                     <p className="cp-rsvp-guest">{guest.name}</p>
                   </div>
                 )}
+                <RsvpNameField rsvp={rsvp} className="rsvp-note-field" />
 
                 <div className="cp-rsvp-attend-row" role="group" aria-label="Attending">
                   <button

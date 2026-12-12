@@ -4,7 +4,7 @@ import { wallClockDate } from "@/lib/calendar";
 import { useEffect, useRef, useState } from "react";
 import type { Invite } from "@/lib/types";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 // Birthday Retro Polaroid — ported from the approved static mockup
 // (template-birthday-retro-polaroid-prototype.html): recreates a Canva
@@ -198,6 +198,7 @@ export default function BirthdayRetroPolaroid({
                   <p className="rp-rsvp-guest">{guest.name}</p>
                 </div>
               )}
+              <RsvpNameField rsvp={rsvp} className="rsvp-note-field" />
 
               <div className="rp-rsvp-attend-row" role="group" aria-label="Attending">
                 <button

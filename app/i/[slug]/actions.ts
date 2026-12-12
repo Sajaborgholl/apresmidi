@@ -2,8 +2,9 @@
 
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
-import { isGuestToken } from "@/lib/guests";
-import { MAX_RSVP_MESSAGE_LENGTH, type GuestReply } from "@/lib/guestRules";
+import { getInviteGuest, isGuestToken, newGuestToken } from "@/lib/guests";
+import { cleanGuestName, MAX_GUESTS_PER_INVITE, MAX_RSVP_MESSAGE_LENGTH, type GuestReply, type InviteGuest } from "@/lib/guestRules";
+import { MAX_LENGTH } from "@/lib/validation";
 import { repliesClosed } from "@/lib/calendar";
 
 export type GuestRsvpInput = {
@@ -87,4 +88,110 @@ export async function markGuestOpened(token: string): Promise<void> {
   if (!(await rateLimit("guest-open", token, 30, 60 * 60))) return;
   const { error } = await getSupabaseAdmin().rpc("record_guest_open", { p_token: token });
   if (error) console.error("markGuestOpened: failed", error);
+}
+
+export type OpenRsvpInput = {
+  code: string;
+  name: string;
+  attending: boolean;
+  guest_count: number;
+  message?: string | null;
+};
+
+type OpenInvite = { id: string; status: string; event_date: string | null; reply_by: string | null; open_rsvp_seats: number | null };
+
+// The invite behind a shared reply link, only while the link is turned on and
+// the invite is live.
+async function findOpenInvite(code: string): Promise<OpenInvite | null> {
+  if (!isGuestToken(code)) return null;
+  const { data } = await getSupabaseAdmin()
+    .from("invites")
+    .select("id, status, event_date, reply_by, open_rsvp_seats")
+    .eq("open_rsvp_token", code)
+    .maybeSingle();
+  return data && data.status === "live" ? data : null;
+}
+
+// A reply through the shared reply link (/i/<slug>/r/<code>): there's no
+// guest yet, so this creates one from the name they wrote (source 'link',
+// no phone, the link's seats) with their reply. Returns the new guest's
+// token: the browser keeps it, and later changes go through submitGuestRsvp
+// like any personal link.
+export async function submitOpenRsvp(
+  input: OpenRsvpInput
+): Promise<{ error: string | null; token?: string; reply?: GuestReply }> {
+  const code = input?.code;
+  if (!isGuestToken(code)) return { error: "This invitation link isn't valid." };
+
+  // Per connection (a family on one Wi-Fi may each reply), and per link so a
+  // script can't fill a guest list.
+  if (!(await rateLimit("open-rsvp", await clientIp(), 15, 10 * 60))) {
+    return { error: "Too many responses right now — please try again in a few minutes." };
+  }
+  if (!(await rateLimit("open-rsvp-link", code, 150, 60 * 60))) {
+    return { error: "Too many responses right now — please try again in a few minutes." };
+  }
+
+  const invite = await findOpenInvite(code);
+  if (!invite) return { error: "This invitation isn't accepting replies through this link anymore." };
+  if (repliesClosed(invite.event_date, invite.reply_by)) return { error: "Replies have closed." };
+
+  const name = cleanGuestName(input.name);
+  if (!name) return { error: "Please write your name." };
+  if (name.length > MAX_LENGTH.personName) return { error: `Please keep your name under ${MAX_LENGTH.personName} characters.` };
+
+  const supabaseAdmin = getSupabaseAdmin();
+  const { count } = await supabaseAdmin
+    .from("guests")
+    .select("id", { count: "exact", head: true })
+    .eq("invite_id", invite.id);
+  if ((count ?? 0) >= MAX_GUESTS_PER_INVITE) {
+    return { error: "This invitation can't take more replies. Please contact the host." };
+  }
+
+  const seats = Math.max(1, invite.open_rsvp_seats ?? 1);
+  const attending = input.attending === true;
+  const requested = Math.floor(Number(input.guest_count));
+  const guestCount = attending ? Math.min(seats, Math.max(1, Number.isFinite(requested) ? requested : 1)) : 0;
+  const message = String(input.message ?? "").trim().slice(0, MAX_RSVP_MESSAGE_LENGTH) || null;
+  const token = newGuestToken();
+
+  const { data: guest, error: guestError } = await supabaseAdmin
+    .from("guests")
+    .insert({ invite_id: invite.id, name, phone: null, seats, token, source: "link" })
+    .select("id")
+    .single();
+  if (guestError || !guest) {
+    console.error("submitOpenRsvp: guest insert failed", guestError);
+    return { error: "Something went wrong — please try again." };
+  }
+
+  const { error } = await supabaseAdmin.from("rsvps").insert({
+    invite_id: invite.id,
+    guest_id: guest.id,
+    guest_name: name,
+    attending,
+    guest_count: guestCount,
+    message,
+  });
+  if (error) {
+    console.error("submitOpenRsvp: reply insert failed", error);
+    // Don't leave a guest with no reply behind.
+    await supabaseAdmin.from("guests").delete().eq("id", guest.id);
+    return { error: "Something went wrong — please try again." };
+  }
+
+  return { error: null, token, reply: { attending, guest_count: guestCount, message } };
+}
+
+// Someone back on the shared link from the same browser: the guest their
+// earlier reply created (the token their browser kept), with that reply, so
+// they see it and can change it. Null if the link is off or the guest was
+// removed — then they simply reply again.
+export async function resumeOpenRsvp(input: { code: string; token: string }): Promise<(InviteGuest & { name: string }) | null> {
+  if (!isGuestToken(input?.code) || !isGuestToken(input?.token)) return null;
+  if (!(await rateLimit("open-rsvp-resume", await clientIp(), 60, 10 * 60))) return null;
+  const invite = await findOpenInvite(input.code);
+  if (!invite) return null;
+  return getInviteGuest(invite.id, input.token);
 }

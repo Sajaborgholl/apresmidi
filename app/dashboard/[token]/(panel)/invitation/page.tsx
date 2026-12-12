@@ -138,10 +138,10 @@ export default async function DashboardInvitationPage({
               <div>
                 <p>
                   <strong className="font-semibold text-[var(--ink)]">Guests can&apos;t reply from this link.</strong> To collect
-                  replies, send each guest their personal invitation from your guest list.
+                  replies, send personal invitations, or turn on one link for everyone, in Guests.
                 </p>
                 <Button href={`/dashboard/${token}/guests`} size="sm" icon={<UsersThree size={14} />} className="mt-2.5">
-                  Send personal invitations
+                  Go to Guests
                 </Button>
               </div>
             </div>
@@ -164,7 +164,7 @@ export default async function DashboardInvitationPage({
                 <p className="text-[14px] font-semibold">QR code for printed cards</p>
                 <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink)]/65">
                   Put it on save-the-dates, table cards or a sign at the entrance. Guests who scan it see your invitation;
-                  their replies still come through their personal link.
+                  their replies come through a personal invitation or your shared reply link.
                 </p>
                 <Button href={qrPng} download={`${invite.slug}-qr.png`} size="sm" icon={<DownloadSimple size={14} />} className="mt-3">
                   Download PNG

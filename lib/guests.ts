@@ -41,3 +41,17 @@ export async function getInviteGuest(inviteId: string, token: string): Promise<I
       : null,
   };
 }
+
+// The shared reply link (/i/<slug>/r/<code>) of this invite, if it's turned
+// on and the code matches: how many people one reply may count. Null when
+// the link is off or the code is wrong or old.
+export async function getOpenLink(inviteId: string, code: string): Promise<{ seats: number } | null> {
+  if (!isGuestToken(code)) return null;
+  const { data } = await getSupabaseAdmin()
+    .from("invites")
+    .select("open_rsvp_seats")
+    .eq("id", inviteId)
+    .eq("open_rsvp_token", code)
+    .maybeSingle();
+  return data ? { seats: data.open_rsvp_seats ?? 1 } : null;
+}

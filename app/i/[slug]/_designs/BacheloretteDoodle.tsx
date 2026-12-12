@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { Invite } from "@/lib/types";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 import Reveal from "@/app/_components/Reveal";
 
 // Doodle Bachelorette — ported from template-bachelorette-doodle-prototype.html,
@@ -162,6 +162,7 @@ export default function BacheloretteDoodle({ invite, guest = null }: { invite: I
                     <p className="bb-from">{guest.name}</p>
                   </div>
                 )}
+                <RsvpNameField rsvp={rsvp} className="rsvp-note-field" />
 
                 <div>
                   <span className="bb-label">Attending</span>

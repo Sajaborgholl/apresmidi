@@ -38,7 +38,8 @@ export default function SendSheet({
   // Ticked guests split in two: those who never got it, and those who did
   // (re-sending to them is opt-in, so nobody gets it twice by accident).
   const selectedNew = selectedGuests.filter(notYetInvited).map((g) => g.id);
-  const selectedAlready = selectedGuests.filter((g) => !notYetInvited(g)).map((g) => g.id);
+  // (Guests with no number, from the shared link, can't be sent anything.)
+  const selectedAlready = selectedGuests.filter((g) => g.phone && !notYetInvited(g)).map((g) => g.id);
   const [resendAlready, setResendAlready] = useState(false);
   const selectedIds = resendAlready ? [...selectedNew, ...selectedAlready] : selectedNew;
 

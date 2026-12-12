@@ -14,15 +14,20 @@ export const fieldClass =
 
 export type GuestFields = { name: string; phone: string; seats: number };
 
+// A guest who replied through the shared link has no number yet (null).
+type InitialGuest = { name: string; phone: string | null; seats: number };
+
 // One guest's fields, stacked for the side panel: used to add a guest and to
 // edit one. `onSubmit` returns an error to show, or null when it's saved.
+// A guest who replied through the shared link may stay without a number:
+// for them the field is optional ("" is sent as no number).
 export default function GuestForm({
   initial,
   submitLabel,
   onSubmit,
   onCancel,
 }: {
-  initial?: GuestFields;
+  initial?: InitialGuest;
   submitLabel: string;
   onSubmit: (guest: GuestFields) => Promise<string | null>;
   onCancel?: () => void;
@@ -31,7 +36,8 @@ export default function GuestForm({
   // starts with the country picker so hosts can type local numbers.
   const [country, setCountry] = useState(initial ? "" : DEFAULT_COUNTRY);
   const [name, setName] = useState(initial?.name ?? "");
-  const [phone, setPhone] = useState(initial ? `+${initial.phone}` : "");
+  const phoneOptional = Boolean(initial) && !initial?.phone;
+  const [phone, setPhone] = useState(initial?.phone ? `+${initial.phone}` : "");
   const [seats, setSeats] = useState(initial?.seats ?? 1);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -39,7 +45,7 @@ export default function GuestForm({
   function submit(e: FormEvent) {
     e.preventDefault();
     const full = withCountryCode(phone, dialCodeForCountry(country));
-    const checked = checkGuest({ name, phone: full, seats });
+    const checked = checkGuest({ name, phone: full, seats }, { phoneOptional });
     if ("error" in checked) return setError(checked.error);
     setError("");
     startTransition(async () => {
@@ -95,10 +101,14 @@ export default function GuestForm({
             inputMode="tel"
             placeholder={initial ? "+961 70 123 456" : "70 123 456"}
             aria-labelledby="guest-phone-label"
-            required
+            required={!phoneOptional}
           />
         </div>
-        <span className="font-normal text-[var(--ink)]/65">Their invitation is sent to this number.</span>
+        <span className="font-normal text-[var(--ink)]/65">
+          {phoneOptional
+            ? "Optional: they replied through your shared link. Add their number (with the country code) to send them WhatsApp messages."
+            : "Their invitation is sent to this number."}
+        </span>
       </div>
 
       <div className={label}>

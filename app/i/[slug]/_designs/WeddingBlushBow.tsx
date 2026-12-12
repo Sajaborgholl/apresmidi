@@ -4,7 +4,7 @@ import { wallClockDate } from "@/lib/calendar";
 import { useEffect, useRef, useState } from "react";
 import type { Invite } from "@/lib/types";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 import TypewriterText from "./TypewriterText";
 import RibbonCountdown from "./RibbonCountdown";
 import BowGate from "./BowGate";
@@ -225,6 +225,7 @@ export default function WeddingBlushBow({
                   <p className="bb-rsvp-from">{guest.name}</p>
                 </div>
               )}
+              <RsvpNameField rsvp={rsvp} className="rsvp-note-field" />
 
               <div className="toggle-row">
                 <button

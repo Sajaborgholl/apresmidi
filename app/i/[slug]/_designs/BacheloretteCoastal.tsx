@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { forwardRef, useEffect, useRef, useState } from "react";
 import type { Invite } from "@/lib/types";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 // react-pageflip renders a real canvas/DOM paper-curl (proper curved fold,
 // moving highlight, cast shadow) instead of our hand-rolled clip-path
@@ -241,6 +241,16 @@ const RsvpPage = forwardRef<HTMLDivElement, RsvpPageProps>(function RsvpPage({ g
                 Replying as <b>{guest.name}</b>
               </p>
             )}
+            {/* A fixed-size page: the label sits inside the field, and the
+                note gets one line, so the shared link's form still fits. */}
+            <RsvpNameField
+              rsvp={rsvp}
+              plain
+              className="bc-name"
+              labelClassName="bc-visually-hidden"
+              inputClassName="bc-name-input"
+              placeholder="Your name"
+            />
 
             <div className="toggle-group">
               <button
@@ -295,7 +305,7 @@ const RsvpPage = forwardRef<HTMLDivElement, RsvpPageProps>(function RsvpPage({ g
               </label>
             )}
 
-            <RsvpNoteField rsvp={rsvp} label="A note for the bride" className="rsvp-note-field" rows={2} />
+            <RsvpNoteField rsvp={rsvp} label="A note for the bride" className="rsvp-note-field" rows={rsvp.needsName ? 1 : 2} />
 
             {rsvp.error && (
               <p className="error-text" role="alert">
@@ -505,6 +515,10 @@ form input:focus { border-color: var(--green-dark); }
 .thank-you { margin-top: 18px; }
 .thank-you p { font-size: 12.5px; color: #333; max-width: 210px; margin: 6px auto 0; line-height: 1.55; }
 .stepper button:disabled { opacity: 0.4; cursor: default; }
+.bc-name { display: block; width: 100%; }
+.bc-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bc-name-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; color: inherit; background: rgba(255,255,255,0.6); border: 1px solid currentColor; border-radius: 12px; padding: 8px 12px; opacity: 0.9; }
+.bc-name-input::placeholder { color: inherit; opacity: 0.6; }
 .bc-replying { margin: 0; font-size: 12px; font-weight: 500; color: var(--green-dark); text-align: center; overflow-wrap: anywhere; }
 .bc-replying b { font-weight: 700; }
 .bc-text-btn { align-self: center; margin-top: -4px; background: none; border: none; color: var(--green-dark); font-family: 'Quicksand', sans-serif; font-weight: 700; font-size: 11.5px; letter-spacing: 0.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 6px 10px; min-height: 32px; }

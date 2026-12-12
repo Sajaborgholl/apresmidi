@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Invite } from "@/lib/types";
 import { wallClockDate } from "@/lib/calendar";
 import type { InviteGuest } from "@/lib/guestRules";
-import { GuestWelcome, RsvpByInvitationNote, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
+import { GuestWelcome, RsvpByInvitationNote, RsvpNameField, RsvpNoteField, replySummary, useGuestRsvp } from "./guestRsvp";
 
 type IconKey = "heart" | "star" | "rings";
 
@@ -183,6 +183,7 @@ export default function WeddingScrapbook({ invite, guest = null }: { invite: Inv
                     <p className="sb-rsvp-from">{guest.name}</p>
                   </div>
                 )}
+                <RsvpNameField rsvp={rsvp} className="rsvp-note-field" />
 
                 <div className="toggle-row">
                   <button
