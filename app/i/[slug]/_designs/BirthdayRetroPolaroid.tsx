@@ -221,7 +221,7 @@ export default function BirthdayRetroPolaroid({
 
               {rsvp.attending && rsvp.maxGuests > 1 && (
                 <label className="rp-rsvp-field">
-                  <span>Guests, you included &middot; up to {rsvp.maxGuests}</span>
+                  <span>Guests, you included{rsvp.showCountLimit && <> &middot; up to {rsvp.maxGuests}</>}</span>
                   <input
                     type="number"
                     min={1}

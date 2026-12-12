@@ -33,8 +33,9 @@ export type InviteGuest = {
   // The host's reply deadline, "YYYY-MM-DD", shown as "Please reply by …".
   replyBy?: string | null;
   // The shared reply link (/i/<slug>/r/<code>): there's no guest yet, so the
-  // form asks for their name (rsvp.needsName) and the first reply creates
-  // the guest. The page passes a stand-in with name "" and the link's seats.
+  // form asks for their name (rsvp.needsName) and how many are coming, and
+  // the first reply creates the guest. The page passes a stand-in with name
+  // "" and seats MAX_SEATS_PER_GUEST (the most one reply can count).
   open?: { code: string };
 };
 

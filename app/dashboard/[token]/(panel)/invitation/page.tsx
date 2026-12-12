@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import QRCode from "qrcode";
 import { ArrowSquareOut, DownloadSimple, Info, PencilSimple, UsersThree, WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
 import CopyLinkButton from "@/app/_components/CopyLinkButton";
-import { BASE_URL, getDashboardInvite } from "../../_lib/data";
+import { BASE_URL, getDashboardGuests, getDashboardInvite, getInviteMode } from "../../_lib/data";
 import { daysUntil, formatEventDate } from "../../_lib/format";
 import { Button, Card, CountdownPill, PageHeader } from "../../_components/ui";
 import PhonePreview from "../../_components/PhonePreview";
@@ -23,8 +23,15 @@ export default async function DashboardInvitationPage({
   const { token } = await params;
   const { saved } = await searchParams;
   const invite = await getDashboardInvite(token);
-  const guestUrl = `${BASE_URL}/i/${invite.slug}`;
-  const shareText = `You're invited to ${invite.host_names}! See the invitation: ${guestUrl}`;
+  // Inviting with one link for everyone: that link (guests can reply from
+  // it) is the one to share and print. Otherwise the general, view-only link.
+  const guests = await getDashboardGuests(invite.id);
+  const { mode, code } = await getInviteMode(invite.id, guests.length);
+  const replyUrl = mode === "shared" && code ? `${BASE_URL}/i/${invite.slug}/r/${code}` : null;
+  const guestUrl = replyUrl ?? `${BASE_URL}/i/${invite.slug}`;
+  const shareText = replyUrl
+    ? `You're invited to ${invite.host_names}! Open the invitation and reply here: ${replyUrl}`
+    : `You're invited to ${invite.host_names}! See the invitation: ${guestUrl}`;
   const when = invite.event_date ? formatEventDate(invite.event_date) : null;
   const photos = (invite.photo_urls ?? []).filter(Boolean);
   const eventPassed = (daysUntil(invite.event_date) ?? 0) < 0;
@@ -132,13 +139,41 @@ export default async function DashboardInvitationPage({
           {/* The general link can't take replies, so it's offered as the
               view-only option, and the way to collect RSVPs (personal
               invitations from Guests) comes first. */}
+          {replyUrl ? (
+          <Card title="Your invitation link" description="Guests can open it and reply. Share it in chats and groups, or print the QR code.">
+            <CopyLinkButton label="Invitation link" url={replyUrl} />
+            <Button
+              href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+              external
+              icon={<WhatsappLogo size={17} weight="fill" className="text-[var(--whatsapp)]" />}
+              className="mt-3 w-full"
+            >
+              Share on WhatsApp
+            </Button>
+            <div className="mt-6 flex flex-col items-center gap-5 border-t border-[var(--line)] pt-6 sm:flex-row sm:items-center">
+              <div
+                className="w-36 shrink-0 rounded-2xl border border-[var(--line)] bg-white p-2.5 [&>svg]:h-auto [&>svg]:w-full"
+                dangerouslySetInnerHTML={{ __html: qrSvg }}
+              />
+              <div className="text-center sm:text-left">
+                <p className="text-[14px] font-semibold">QR code for printed cards</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink)]/65">
+                  Put it on save-the-dates, table cards or a sign. Guests who scan it can see your invitation and reply.
+                </p>
+                <Button href={qrPng} download={`${invite.slug}-qr.png`} size="sm" icon={<DownloadSimple size={14} />} className="mt-3">
+                  Download PNG
+                </Button>
+              </div>
+            </div>
+          </Card>
+          ) : (
           <Card title="View-only link" description="For group chats, social posts and printed cards.">
             <div className="mb-4 flex gap-2.5 rounded-2xl bg-[var(--waiting-soft)] px-4 py-3 text-[13px] leading-relaxed text-[var(--ink)]/80">
               <Info size={17} className="mt-0.5 shrink-0 text-[var(--waiting)]" />
               <div>
                 <p>
                   <strong className="font-semibold text-[var(--ink)]">Guests can&apos;t reply from this link.</strong> To collect
-                  replies, send personal invitations, or turn on one link for everyone, in Guests.
+                  replies, use your Guests tab: personal invitations with each guest&apos;s name, or one link for everyone.
                 </p>
                 <Button href={`/dashboard/${token}/guests`} size="sm" icon={<UsersThree size={14} />} className="mt-2.5">
                   Go to Guests
@@ -172,6 +207,7 @@ export default async function DashboardInvitationPage({
               </div>
             </div>
           </Card>
+          )}
         </div>
       </div>
     </>

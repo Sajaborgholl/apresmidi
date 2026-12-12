@@ -460,7 +460,7 @@ function Rsvp({ invite, guest }: { invite: Invite; guest: InviteGuest | null }) 
             {rsvp.attending && rsvp.maxGuests > 1 && (
               <div className="sp-guests">
                 <span className="sp-small" id="sp-guests-label">
-                  Guests, you included &middot; up to {rsvp.maxGuests}
+                  Guests, you included{rsvp.showCountLimit && <> &middot; up to {rsvp.maxGuests}</>}
                 </span>
                 <div className="sp-stepper" role="group" aria-labelledby="sp-guests-label">
                   <button

@@ -248,7 +248,7 @@ export default function WeddingBlushBow({
 
               {rsvp.attending && rsvp.maxGuests > 1 && (
                 <label>
-                  <span className="label">Guests, you included &middot; up to {rsvp.maxGuests}</span>
+                  <span className="label">Guests, you included{rsvp.showCountLimit && <> &middot; up to {rsvp.maxGuests}</>}</span>
                   <input
                     type="number"
                     min={1}

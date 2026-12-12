@@ -6,7 +6,6 @@ import { parseWallClock } from "@/lib/calendar";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rateLimit";
 import { newGuestToken } from "@/lib/guests";
-import { MAX_SEATS_PER_GUEST } from "@/lib/guestRules";
 import { getTemplateBySlug } from "@/lib/templates/registry";
 import type { FormState } from "@/lib/types";
 import { readInviteFields } from "@/lib/inviteFields";
@@ -146,16 +145,21 @@ export async function setReplyDeadline(token: string, date: string | null): Prom
   return { ok: true };
 }
 
-// The Guests tab's "One link for everyone": turns the shared reply link on
-// (a new random code, so a link that was turned off never works again) or
-// off, and sets how many people one reply through it may count. Guests who
-// reply through it are added to the guest list (submitOpenRsvp).
-export async function setOpenRsvp(
+// The Guests tab's choice of how to invite: 'personal' (each guest gets
+// their own link with their name) or 'shared' (one link for everyone; guests
+// write their name and how many are coming). Choosing 'shared' creates the
+// link if there isn't one; choosing 'personal' clears it, so the old shared
+// link stops taking replies (it still opens the invitation, view-only).
+// Guests and replies already there stay either way.
+export type InviteMode = "personal" | "shared";
+
+export async function setInviteMode(
   token: string,
-  settings: { on: boolean; seats: number }
-): Promise<{ error: string } | { ok: true; code: string | null; seats: number }> {
+  mode: InviteMode
+): Promise<{ error: string } | { ok: true; code: string | null }> {
   if (typeof token !== "string" || !token) return { error: "Please reopen your dashboard link." };
-  if (!(await rateLimit("dash-open-link", token, 30, 10 * 60))) {
+  if (mode !== "personal" && mode !== "shared") return { error: "Please choose one of the two options." };
+  if (!(await rateLimit("dash-invite-mode", token, 30, 10 * 60))) {
     return { error: "That's a lot of changes at once — please wait a minute and try again." };
   }
   const supabaseAdmin = getSupabaseAdmin();
@@ -166,21 +170,15 @@ export async function setOpenRsvp(
     .maybeSingle();
   if (!invite || invite.status !== "live") return { error: "Please reopen your dashboard link." };
 
-  const seats = Math.floor(Number(settings?.seats));
-  if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS_PER_GUEST) {
-    return { error: `Choose from 1 to ${MAX_SEATS_PER_GUEST} people per reply.` };
-  }
-  // Keeps the same link while it stays on (changing the seats).
-  const code = settings?.on ? (invite.open_rsvp_token ?? newGuestToken()) : null;
-
+  const code = mode === "shared" ? (invite.open_rsvp_token ?? newGuestToken()) : null;
   const { error } = await supabaseAdmin
     .from("invites")
-    .update({ open_rsvp_token: code, open_rsvp_seats: seats })
+    .update({ invite_mode: mode, open_rsvp_token: code })
     .eq("id", invite.id);
   if (error) {
-    console.error("setOpenRsvp: failed", error);
-    return { error: "Couldn't save this — please try again." };
+    console.error("setInviteMode: failed", error);
+    return { error: "Couldn't save your choice — please try again." };
   }
   revalidatePath(`/dashboard/${token}`, "layout");
-  return { ok: true, code, seats };
+  return { ok: true, code };
 }

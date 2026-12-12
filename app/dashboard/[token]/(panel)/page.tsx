@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle,
   Eye,
+  LinkSimple,
   PaperPlaneTilt,
   PencilSimple,
   Plus,
@@ -14,7 +15,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react/dist/ssr";
-import { getDashboardGuests, getDashboardInvite, getDashboardRsvps, getEarlierRsvps } from "../_lib/data";
+import { getDashboardGuests, getDashboardInvite, getDashboardRsvps, getEarlierRsvps, getInviteMode } from "../_lib/data";
 import { canRemind, notYetInvited, relativeTime, summarizeGuests } from "../_lib/format";
 import { Avatar, Button, Card, CountdownPill, EmptyState, PageHeader, ProgressBar, ReplyBadge, StatTile } from "../_components/ui";
 import SavedBanner from "../_components/SavedBanner";
@@ -38,6 +39,10 @@ export default async function DashboardOverviewPage({
     getDashboardRsvps(invite.id),
   ]);
   const s = summarizeGuests(guests);
+  // How the host invites (Guests tab): personal links, one shared link, or
+  // not chosen yet. The next step, checklist and figures follow it.
+  const { mode } = await getInviteMode(invite.id, guests.length);
+  const shared = mode === "shared";
   const base = `/dashboard/${token}`;
   const notSent = guests.filter(notYetInvited);
   const remindable = guests.filter(canRemind);
@@ -70,6 +75,25 @@ export default async function DashboardOverviewPage({
           href: `${base}/invitation`,
           icon: <ArrowRight size={16} weight="bold" />,
         }
+    : !mode
+      ? {
+          title: "Choose how to invite",
+          text: "With each guest's name on their invitation, or one link for everyone. Pick what suits your event.",
+          cta: "Choose",
+          href: `${base}/guests`,
+          icon: <ArrowRight size={16} weight="bold" />,
+        }
+    : shared
+      ? {
+          title: replied === 0 ? "Share your invitation link" : `${replied} repl${replied === 1 ? "y" : "ies"} so far`,
+          text:
+            replied === 0
+              ? "Send it in your WhatsApp chats and groups. Guests write their name and how many are coming."
+              : `${s.seatsConfirmed} ${s.seatsConfirmed === 1 ? "person is" : "people are"} coming. Keep sharing your link with anyone you haven't invited yet.`,
+          cta: replied === 0 ? "Get your link" : "See replies",
+          href: `${base}/guests`,
+          icon: replied === 0 ? <LinkSimple size={16} weight="bold" /> : <ArrowRight size={16} weight="bold" />,
+        }
     : s.total === 0
       ? { title: "Add your guests", text: "Each guest gets a personal invitation with their name and the seats you reserve for them.", cta: "Add guests", href: `${base}/guests?add=1`, icon: <Plus size={16} weight="bold" /> }
       : notSent.length > 0
@@ -92,11 +116,23 @@ export default async function DashboardOverviewPage({
             ? { title: "Waiting for replies", text: `${s.waiting.length} guest${s.waiting.length === 1 ? " hasn't" : "s haven't"} replied yet. Replies appear here as they come in.`, cta: "See guests", href: `${base}/guests`, icon: <ArrowRight size={16} weight="bold" /> }
             : { title: "Everyone has replied", text: `${s.seatsConfirmed} seat${s.seatsConfirmed === 1 ? "" : "s"} confirmed. You can export the list from the Guests page.`, cta: "See guest list", href: `${base}/guests`, icon: <ArrowRight size={16} weight="bold" /> };
 
-  const steps = [
+  const steps = !mode
+    ? [
+        { label: "Choose how to invite", detail: "Not started", done: false },
+        { label: "Invite your guests", detail: "—", done: false },
+        { label: "Collect replies", detail: "—", done: false },
+      ]
+    : shared
+      ? [
+          { label: "Choose how to invite", detail: "One link", done: true },
+          { label: "Share your link", detail: replied > 0 ? "Shared" : "Not yet", done: replied > 0 },
+          { label: "Collect replies", detail: `${replied} repl${replied === 1 ? "y" : "ies"}`, done: false },
+        ]
+      : [
     { label: "Add your guests", detail: s.total ? `${s.total} guest${s.total === 1 ? "" : "s"}` : "Not started", done: s.total > 0 },
     { label: "Send invitations", detail: s.total ? `${invited} of ${s.total} sent` : "—", done: s.total > 0 && notSent.length === 0 },
     { label: "Collect replies", detail: s.total ? `${replied} of ${s.total} replied` : "—", done: s.total > 0 && replied === s.total },
-  ];
+        ];
   const current = steps.findIndex((st) => !st.done);
 
   const activity: ActivityItem[] = [
@@ -213,16 +249,23 @@ export default async function DashboardOverviewPage({
 
       {/* ---------- Figures ---------- */}
       <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatTile
-          label="Seats confirmed"
-          value={s.seatsConfirmed}
-          suffix={`of ${s.seatsInvited}`}
-          info="Everyone who's coming, counting each person. Each guest can confirm up to the seats you reserved for them."
-        >
-          <ProgressBar value={s.seatsConfirmed} max={s.seatsInvited} label="Seats confirmed" />
-        </StatTile>
+        {shared ? (
+          <StatTile label="People coming" value={s.seatsConfirmed} hint="counting everyone" info="Everyone who's coming, counting each person, as guests wrote it in their reply." />
+        ) : (
+          <StatTile
+            label="Seats confirmed"
+            value={s.seatsConfirmed}
+            suffix={`of ${s.seatsInvited}`}
+            info="Everyone who's coming, counting each person. Each guest can confirm up to the seats you reserved for them."
+          >
+            <ProgressBar value={s.seatsConfirmed} max={s.seatsInvited} label="Seats confirmed" />
+          </StatTile>
+        )}
         <StatTile label="Coming" value={s.accepted.length} hint={s.accepted.length === 1 ? "guest" : "guests"} />
         <StatTile label="Not coming" value={s.declined.length} hint={s.declined.length === 1 ? "guest" : "guests"} />
+        {shared ? (
+          <StatTile label="Replies" value={replied} hint={replied === 1 ? "reply" : "replies"} />
+        ) : (
         <StatTile
           label="Waiting for a reply"
           value={s.waiting.length}
@@ -234,6 +277,7 @@ export default async function DashboardOverviewPage({
                 : "guests"
           }
         />
+        )}
       </div>
 
       {/* ---------- Activity + notes ---------- */}

@@ -189,7 +189,7 @@ export default function BacheloretteDoodle({ invite, guest = null }: { invite: I
                 {rsvp.attending && rsvp.maxGuests > 1 && (
                   <div>
                     <span className="bb-label" id="bb-guests-label">
-                      Guests, you included &middot; up to {rsvp.maxGuests}
+                      Guests, you included{rsvp.showCountLimit && <> &middot; up to {rsvp.maxGuests}</>}
                     </span>
                     <div className="bb-stepper" role="group" aria-labelledby="bb-guests-label">
                       <button

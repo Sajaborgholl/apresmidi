@@ -1,13 +1,16 @@
-import { BASE_URL, getDashboardGuests, getDashboardInvite, getEarlierRsvps, getOpenLinkState, getSendingState } from "../../_lib/data";
+import { BASE_URL, getDashboardGuests, getDashboardInvite, getEarlierRsvps, getInviteMode, getSendingState } from "../../_lib/data";
 import { summarizeGuests } from "../../_lib/format";
 import GuestList, { type OpenSheet } from "../../_components/GuestList";
 import GuestsTable from "../../_components/GuestsTable";
-import OpenLinkCard from "../../_components/OpenLinkCard";
+import InviteModeChooser, { InviteModeBar } from "../../_components/InviteModeChooser";
+import SharedReplies from "../../_components/SharedReplies";
+import { PageHeader } from "../../_components/ui";
 
-// The host's guest list. Two ways to invite: personal invitations (each guest
-// gets their own link showing their name and seats) and one shared link for
-// everyone (guests write their name when they reply). Replies from both come
-// back here.
+// The host's guest list. The host invites one of two ways, chosen here first:
+//   personal — each guest gets their own link showing their name and seats
+//              (added and sent from this page);
+//   shared   — one link for everyone, shared by the host; guests write their
+//              name and how many are coming, and each reply joins the list.
 export default async function DashboardGuestsPage({
   params,
   searchParams,
@@ -18,12 +21,65 @@ export default async function DashboardGuestsPage({
   const { token } = await params;
   const { add, send } = await searchParams;
   const invite = await getDashboardInvite(token);
-  const [guests, earlier, sending, openLink] = await Promise.all([
+  const [guests, earlier, sending] = await Promise.all([
     getDashboardGuests(invite.id),
     getEarlierRsvps(invite.id),
     getSendingState(invite.id),
-    getOpenLinkState(invite.id),
   ]);
+  const { mode, code } = await getInviteMode(invite.id, guests.length);
+
+  // Not chosen yet: only the choice.
+  if (!mode) {
+    return (
+      <>
+        <PageHeader title="Guests" subtitle="Choose how your guests get their invitation." />
+        <InviteModeChooser token={token} />
+      </>
+    );
+  }
+
+  const modeBar = (
+    <InviteModeBar
+      token={token}
+      mode={mode}
+      personalGuests={guests.filter((g) => g.source !== "link").length}
+      linkReplies={guests.filter((g) => g.source === "link").length}
+    />
+  );
+
+  const earlierReplies = earlier.length > 0 && (
+    <details className="group mt-6 rounded-[20px] border border-[var(--line)] bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="display block text-[16px] font-bold">Earlier replies ({earlier.length})</span>
+          <span className="mt-0.5 block text-[13px] text-[var(--ink)]/65">From guests you&apos;ve removed, or sent through your general link before guest lists.</span>
+        </span>
+        <span className="text-[13px] font-semibold text-[var(--blue-dark)] group-open:hidden">Show</span>
+        <span className="hidden text-[13px] font-semibold text-[var(--blue-dark)] group-open:inline">Hide</span>
+      </summary>
+      <div className="border-t border-[var(--line)] px-5 py-5 sm:px-6">
+        <GuestsTable rsvps={earlier} fileName={`${invite.slug}-earlier-replies.csv`} />
+      </div>
+    </details>
+  );
+
+  if (mode === "shared") {
+    return (
+      <>
+        <SharedReplies
+          token={token}
+          guests={guests}
+          url={code ? `${BASE_URL}/i/${invite.slug}/r/${code}` : null}
+          personalLinkBase={`${BASE_URL}/i/${invite.slug}/g/`}
+          hostNames={invite.host_names}
+          fileName={`${invite.slug}-replies.csv`}
+          modeBar={modeBar}
+        />
+        {earlierReplies}
+      </>
+    );
+  }
+
   const { seatsInvited, seatsConfirmed, total } = summarizeGuests(guests);
   // The Overview's "next step" links straight into a panel.
   const initialSheet: OpenSheet = add ? "add" : send === "reminder" ? "reminder" : send ? "invite" : null;
@@ -38,18 +94,10 @@ export default async function DashboardGuestsPage({
         sending={sending}
         event={{ hostNames: invite.host_names, category: invite.template?.category ?? null, eventDate: invite.event_date }}
         initialSheet={initialSheet}
-        openLink={
-          <OpenLinkCard
-            token={token}
-            linkBase={`${BASE_URL}/i/${invite.slug}/r/`}
-            hostNames={invite.host_names}
-            code={openLink.code}
-            seats={openLink.seats}
-          />
-        }
+        modeBar={modeBar}
         subtitle={
           total === 0 ? (
-            "Send personal invitations, or one link for everyone."
+            "Add the people you're inviting. Each one gets their own invitation with their name."
           ) : (
             <>
               <span>
@@ -63,22 +111,7 @@ export default async function DashboardGuestsPage({
           )
         }
       />
-
-      {earlier.length > 0 && (
-        <details className="group mt-6 rounded-[20px] border border-[var(--line)] bg-white">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
-            <span>
-              <span className="display block text-[16px] font-bold">Earlier replies ({earlier.length})</span>
-              <span className="mt-0.5 block text-[13px] text-[var(--ink)]/65">From guests you&apos;ve removed, or sent through your general link before guest lists.</span>
-            </span>
-            <span className="text-[13px] font-semibold text-[var(--blue-dark)] group-open:hidden">Show</span>
-            <span className="hidden text-[13px] font-semibold text-[var(--blue-dark)] group-open:inline">Hide</span>
-          </summary>
-          <div className="border-t border-[var(--line)] px-5 py-5 sm:px-6">
-            <GuestsTable rsvps={earlier} fileName={`${invite.slug}-earlier-replies.csv`} />
-          </div>
-        </details>
-      )}
+      {earlierReplies}
     </>
   );
 }

@@ -39,9 +39,10 @@ export function useGuestRsvp(guest: InviteGuest | null | undefined) {
   // nobody sends a "yes" by accident.
   const [attending, setAttending] = useState<boolean | null>(initial ? initial.attending : null);
   // Starts at the seats the host reserved (a couple or family usually comes
-  // together), never above them even if the host lowered them since.
+  // together), never above them even if the host lowered them since. On the
+  // shared link the guest says how many they are, so it starts at 1.
   const [guestCount, setGuestCountRaw] = useState(
-    Math.min(maxGuests, initial && initial.attending ? initial.guest_count : maxGuests)
+    Math.min(maxGuests, initial && initial.attending ? initial.guest_count : guest?.open ? 1 : maxGuests)
   );
   const [message, setMessage] = useState(initial?.message ?? "");
   const [loading, setLoading] = useState(false);
@@ -83,7 +84,7 @@ export function useGuestRsvp(guest: InviteGuest | null | undefined) {
       if (found.reply) {
         setSaved(found.reply);
         setAttending(found.reply.attending);
-        setGuestCountRaw(Math.min(found.seats, found.reply.attending ? Math.max(1, found.reply.guest_count) : found.seats));
+        setGuestCountRaw(Math.min(found.seats, found.reply.attending ? Math.max(1, found.reply.guest_count) : 1));
         setMessage(found.reply.message ?? "");
         setEditing(false);
       }
@@ -145,7 +146,7 @@ export function useGuestRsvp(guest: InviteGuest | null | undefined) {
     if (closed) return;
     if (saved) {
       setAttending(saved.attending);
-      setGuestCountRaw(Math.min(maxGuests, saved.attending ? Math.max(1, saved.guest_count) : maxGuests));
+      setGuestCountRaw(Math.min(maxGuests, saved.attending ? Math.max(1, saved.guest_count) : openCode ? 1 : maxGuests));
       setMessage(saved.message ?? "");
     }
     setError("");
@@ -187,6 +188,9 @@ export function useGuestRsvp(guest: InviteGuest | null | undefined) {
     guestCount,
     setGuestCount,
     maxGuests,
+    // Whether to show "(up to N)" by the guest count. Not on the shared
+    // link: there's no limit the host chose, only a ceiling.
+    showCountLimit: !openCode,
     message,
     setMessage,
     loading,

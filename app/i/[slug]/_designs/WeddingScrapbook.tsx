@@ -210,7 +210,7 @@ export default function WeddingScrapbook({ invite, guest = null }: { invite: Inv
 
                 {rsvp.attending && rsvp.maxGuests > 1 && (
                   <div className="rsvp-field guest-field" style={{ display: "block" }}>
-                    <label htmlFor="guestCount">Guests, you included &middot; up to {rsvp.maxGuests}</label>
+                    <label htmlFor="guestCount">Guests, you included{rsvp.showCountLimit && <> &middot; up to {rsvp.maxGuests}</>}</label>
                     <input
                       type="number"
                       id="guestCount"

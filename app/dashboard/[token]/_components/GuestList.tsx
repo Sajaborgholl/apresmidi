@@ -107,7 +107,7 @@ export default function GuestList({
   event,
   subtitle,
   initialSheet,
-  openLink,
+  modeBar,
 }: {
   token: string;
   guests: DashboardGuest[];
@@ -119,8 +119,8 @@ export default function GuestList({
   subtitle: ReactNode;
   // From ?add=1 / ?send=… links on the Overview.
   initialSheet: OpenSheet;
-  // The "One link for everyone" card, shown above the list.
-  openLink?: ReactNode;
+  // "Inviting: … · Change", under the title.
+  modeBar?: ReactNode;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -314,6 +314,7 @@ export default function GuestList({
           </>
         }
       />
+      {modeBar}
 
       {sending.pending > 0 && (
         <div
@@ -333,8 +334,6 @@ export default function GuestList({
           </Button>
         </div>
       )}
-
-      {openLink}
 
       <section className="rounded-[20px] border border-[var(--line)] bg-white">
         {/* ---------- Toolbar ---------- */}

@@ -292,7 +292,7 @@ function InkRsvp({ guest }: { guest: InviteGuest | null }) {
               {rsvp.attending && rsvp.maxGuests > 1 && (
                 <div className="ib-count-field">
                   <span className="ib-label" id="ib-count-label">
-                    Guests, you included <small>(up to {rsvp.maxGuests})</small>
+                    Guests, you included{rsvp.showCountLimit && <> <small>(up to {rsvp.maxGuests})</small></>}
                   </span>
                   <div className="ib-stepper" role="group" aria-labelledby="ib-count-label">
                     <button

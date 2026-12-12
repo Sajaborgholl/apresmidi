@@ -181,7 +181,7 @@ export default function BacheloretteMartini({ invite, guest = null }: { invite: 
               {rsvp.attending && rsvp.maxGuests > 1 && (
                 <div>
                   <span className="bm-label" id="bm-guests-label">
-                    Guests, you included &middot; up to {rsvp.maxGuests}
+                    Guests, you included{rsvp.showCountLimit && <> &middot; up to {rsvp.maxGuests}</>}
                   </span>
                   <div className="bm-stepper" role="group" aria-labelledby="bm-guests-label">
                     <button

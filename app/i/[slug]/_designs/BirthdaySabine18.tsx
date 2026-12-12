@@ -554,6 +554,10 @@ html:has(.s18-snap) { scroll-snap-type: y proximity; }
 
 .s18 .slot { position: relative; width: 100%; }
 .s18 .slot form { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 30); }
+/* The shared link's form has two more rows (name, how many): closer rows,
+   so the card still breathes under the deadline. */
+.s18 .slot form.named { gap: calc(var(--u) * 20); }
+.s18 .slot form.named .namebox { margin-top: calc(var(--u) * 18); }
 .s18 .gone { visibility: hidden; }
 .s18 .only-note { margin: 0 auto; max-width: calc(var(--u) * 430); font-size: max(14px, calc(var(--u) * 22)); line-height: 1.6; }
 .s18 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -638,8 +642,8 @@ html:has(.s18-snap) { scroll-snap-type: y proximity; }
   .s18 .lead p:not(.dear) { max-width: none; }
   .s18 .namebox > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .s18 .namebox input { margin-top: 0; }
-  .s18 .slot form.named { gap: calc(var(--u) * 18); }
-  .s18 .slot form.named .namebox { margin-top: calc(var(--u) * 14); }
+  .s18 .slot form.named { gap: calc(var(--u) * 14); }
+  .s18 .slot form.named .namebox { margin-top: calc(var(--u) * 12); }
   .s18 .namebox input::placeholder { color: var(--ink); opacity: 0.5; font-size: max(11px, calc(var(--u) * 15)); font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
 }
 

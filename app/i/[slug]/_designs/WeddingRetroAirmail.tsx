@@ -432,7 +432,7 @@ function RetroRsvp({ invite, date, guest }: { invite: Invite; date: string | nul
               {rsvp.attending && rsvp.maxGuests > 1 && (
                 <div className="ra-rsvp-count">
                   <span className="ra-rsvp-label" id="ra-rsvp-count-label">
-                    Guests, you included &middot; up to {rsvp.maxGuests}
+                    Guests, you included{rsvp.showCountLimit && <> &middot; up to {rsvp.maxGuests}</>}
                   </span>
                   <div className="ra-rsvp-counter" role="group" aria-labelledby="ra-rsvp-count-label">
                     <button

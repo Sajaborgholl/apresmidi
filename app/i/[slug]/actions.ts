@@ -3,7 +3,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { getInviteGuest, isGuestToken, newGuestToken } from "@/lib/guests";
-import { cleanGuestName, MAX_GUESTS_PER_INVITE, MAX_RSVP_MESSAGE_LENGTH, type GuestReply, type InviteGuest } from "@/lib/guestRules";
+import { cleanGuestName, MAX_GUESTS_PER_INVITE, MAX_RSVP_MESSAGE_LENGTH, MAX_SEATS_PER_GUEST, type GuestReply, type InviteGuest } from "@/lib/guestRules";
 import { MAX_LENGTH } from "@/lib/validation";
 import { repliesClosed } from "@/lib/calendar";
 
@@ -40,7 +40,7 @@ export async function submitGuestRsvp(input: GuestRsvpInput): Promise<{ error: s
   const supabaseAdmin = getSupabaseAdmin();
   const { data: guest } = await supabaseAdmin
     .from("guests")
-    .select("id, invite_id, name, seats, invites(status, is_demo, event_date, reply_by)")
+    .select("id, invite_id, name, seats, source, invites(status, is_demo, event_date, reply_by)")
     .eq("token", token)
     .maybeSingle();
 
@@ -57,8 +57,11 @@ export async function submitGuestRsvp(input: GuestRsvpInput): Promise<{ error: s
 
   const attending = input.attending === true;
   const requested = Math.floor(Number(input.guest_count));
+  // A guest who replied through the shared link chooses their own number.
+  const fromLink = guest.source === "link";
+  const cap = fromLink ? MAX_SEATS_PER_GUEST : guest.seats;
   // Accepting is at least the guest themself, at most their seats; a decline is 0.
-  const guestCount = attending ? Math.min(guest.seats, Math.max(1, Number.isFinite(requested) ? requested : 1)) : 0;
+  const guestCount = attending ? Math.min(cap, Math.max(1, Number.isFinite(requested) ? requested : 1)) : 0;
   const message = String(input.message ?? "").trim().slice(0, MAX_RSVP_MESSAGE_LENGTH) || null;
   const now = new Date().toISOString();
 
@@ -77,6 +80,8 @@ export async function submitGuestRsvp(input: GuestRsvpInput): Promise<{ error: s
     console.error("submitGuestRsvp: save failed", error);
     return { error: "Something went wrong — please try again." };
   }
+  // Their seats are what they said, so the host's totals match.
+  if (fromLink) await supabaseAdmin.from("guests").update({ seats: Math.max(1, guestCount) }).eq("id", guest.id);
 
   return { error: null, reply: { attending, guest_count: guestCount, message } };
 }
@@ -98,23 +103,23 @@ export type OpenRsvpInput = {
   message?: string | null;
 };
 
-type OpenInvite = { id: string; status: string; event_date: string | null; reply_by: string | null; open_rsvp_seats: number | null };
+type OpenInvite = { id: string; status: string; event_date: string | null; reply_by: string | null; invite_mode: string | null };
 
-// The invite behind a shared reply link, only while the link is turned on and
-// the invite is live.
+// The invite behind a shared reply link, only while the host invites that way
+// and the invite is live.
 async function findOpenInvite(code: string): Promise<OpenInvite | null> {
   if (!isGuestToken(code)) return null;
   const { data } = await getSupabaseAdmin()
     .from("invites")
-    .select("id, status, event_date, reply_by, open_rsvp_seats")
+    .select("id, status, event_date, reply_by, invite_mode")
     .eq("open_rsvp_token", code)
     .maybeSingle();
-  return data && data.status === "live" ? data : null;
+  return data && data.status === "live" && data.invite_mode === "shared" ? data : null;
 }
 
 // A reply through the shared reply link (/i/<slug>/r/<code>): there's no
 // guest yet, so this creates one from the name they wrote (source 'link',
-// no phone, the link's seats) with their reply. Returns the new guest's
+// no phone, seats = how many they said are coming) with their reply. Returns the new guest's
 // token: the browser keeps it, and later changes go through submitGuestRsvp
 // like any personal link.
 export async function submitOpenRsvp(
@@ -149,10 +154,10 @@ export async function submitOpenRsvp(
     return { error: "This invitation can't take more replies. Please contact the host." };
   }
 
-  const seats = Math.max(1, invite.open_rsvp_seats ?? 1);
   const attending = input.attending === true;
   const requested = Math.floor(Number(input.guest_count));
-  const guestCount = attending ? Math.min(seats, Math.max(1, Number.isFinite(requested) ? requested : 1)) : 0;
+  const guestCount = attending ? Math.min(MAX_SEATS_PER_GUEST, Math.max(1, Number.isFinite(requested) ? requested : 1)) : 0;
+  const seats = Math.max(1, guestCount);
   const message = String(input.message ?? "").trim().slice(0, MAX_RSVP_MESSAGE_LENGTH) || null;
   const token = newGuestToken();
 

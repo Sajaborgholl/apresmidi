@@ -139,7 +139,7 @@ export default function WeddingClassic({ invite, guest = null }: { invite: Invit
 
               {rsvp.attending && rsvp.maxGuests > 1 && (
                 <label>
-                  Guests, you included &middot; up to {rsvp.maxGuests}
+                  Guests, you included{rsvp.showCountLimit && <> &middot; up to {rsvp.maxGuests}</>}
                   <input
                     type="number"
                     min={1}

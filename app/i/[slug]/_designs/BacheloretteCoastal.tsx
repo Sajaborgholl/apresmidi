@@ -273,7 +273,7 @@ const RsvpPage = forwardRef<HTMLDivElement, RsvpPageProps>(function RsvpPage({ g
 
             {rsvp.attending && rsvp.maxGuests > 1 && (
               <label>
-                Guests, you included (up to {rsvp.maxGuests})
+                Guests, you included{rsvp.showCountLimit && ` (up to ${rsvp.maxGuests})`}
                 {/* Explicit +/- buttons instead of a native number-input
                     spinner: <button> is already exempted from page-flip's
                     own mousedown interception (react-pageflip only exempts <a>/<button>), so

@@ -1,0 +1,308 @@
+"use client";
+
+import { useMemo, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowSquareOut, ChatCircleText, Copy, DownloadSimple, LinkSimple, MagnifyingGlass, PencilSimple, Trash, WhatsappLogo } from "@phosphor-icons/react";
+import CopyLinkButton from "@/app/_components/CopyLinkButton";
+import { MAX_LENGTH } from "@/lib/validation";
+import { deleteGuest, updateGuest } from "../guestActions";
+import { relativeTime, type DashboardGuest } from "../_lib/format";
+import { downloadCsv, sheetText } from "../_lib/csv";
+import { fieldClass } from "./GuestForm";
+import { Avatar, Button, Card, EmptyState, PageHeader, ReplyBadge } from "./ui";
+import { Menu, Segmented, Sheet, ToastView, useConfirm, useToast, type MenuItem } from "./ui-client";
+
+type Filter = "all" | "coming" | "declined";
+
+// The Guests tab when the host invites with one link for everyone: the link
+// to share, then the replies that came in (each reply is a guest with
+// source 'link'). Guests the host added before switching (personal links)
+// are listed too, tagged, so nothing disappears.
+export default function SharedReplies({
+  token,
+  guests,
+  url,
+  personalLinkBase,
+  hostNames,
+  fileName,
+  modeBar,
+}: {
+  token: string;
+  guests: DashboardGuest[];
+  // The shared reply link; null only if it's missing (switch again to fix).
+  url: string | null;
+  // `${site}/i/${slug}/g/`, for guests with a personal link.
+  personalLinkBase: string;
+  hostNames: string;
+  fileName: string;
+  modeBar: ReactNode;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [openNote, setOpenNote] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<DashboardGuest | null>(null);
+  const { toast, show: say, dismiss } = useToast();
+  const { confirm, element: confirmElement } = useConfirm();
+  const [, startTransition] = useTransition();
+
+  const replied = guests.filter((g) => g.reply);
+  const coming = replied.filter((g) => g.reply?.attending);
+  const declined = replied.filter((g) => !g.reply?.attending);
+  const people = coming.reduce((sum, g) => sum + (g.reply?.guest_count ?? 0), 0);
+
+  // Newest reply first; guests who haven't replied (personal ones) last.
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return guests
+      .filter((g) => (filter === "all" ? true : filter === "coming" ? g.reply?.attending : g.reply && !g.reply.attending))
+      .filter((g) => !q || g.name.toLowerCase().includes(q))
+      .sort((a, b) => (b.reply?.replied_at ?? "").localeCompare(a.reply?.replied_at ?? ""));
+  }, [guests, filter, query]);
+
+  const shareText = url ? `You're invited to ${hostNames}! Open the invitation and reply here: ${url}` : "";
+
+  function exportCsv() {
+    downloadCsv(
+      fileName,
+      ["Name", "Reply", "Coming", "Message", "Replied", "Came through"],
+      guests.map((g) => [
+        sheetText(g.name),
+        !g.reply ? "Waiting" : g.reply.attending ? "Coming" : "Not coming",
+        g.reply?.attending ? g.reply.guest_count : 0,
+        sheetText(g.reply?.message ?? ""),
+        g.reply ? new Date(g.reply.replied_at).toISOString() : "",
+        g.source === "link" ? "Shared link" : "Personal invitation",
+      ])
+    );
+  }
+
+  async function remove(g: DashboardGuest) {
+    const ok = await confirm({
+      title: `Remove ${g.name}?`,
+      text: "They'll be taken off your list. Their reply is kept under “Earlier replies”.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    startTransition(async () => {
+      const r = await deleteGuest(token, g.id);
+      say("error" in r ? r.error : `${g.name} was removed.`, "error" in r);
+    });
+  }
+
+  async function copyPersonal(g: DashboardGuest) {
+    try {
+      await navigator.clipboard.writeText(personalLinkBase + g.token);
+      say(`${g.name}'s personal link was copied.`);
+    } catch {
+      say("Couldn't copy: your browser blocked it.", true);
+    }
+  }
+
+  function menuItems(g: DashboardGuest): MenuItem[] {
+    const items: MenuItem[] = [{ label: "Edit name", icon: <PencilSimple size={16} />, onSelect: () => setRenaming(g) }];
+    if (g.source !== "link") items.push({ label: "Copy personal link", icon: <Copy size={16} />, onSelect: () => copyPersonal(g) });
+    items.push({ label: "Remove", icon: <Trash size={16} />, onSelect: () => remove(g), danger: true });
+    return items;
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Guests"
+        subtitle={
+          replied.length === 0 ? (
+            "Share your link. Replies appear here as they come in."
+          ) : (
+            <>
+              <span>
+                {replied.length} repl{replied.length === 1 ? "y" : "ies"}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="font-semibold text-[var(--ink)]">{people}</strong> {people === 1 ? "person" : "people"} coming
+              </span>
+              {declined.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{declined.length} can&apos;t make it</span>
+                </>
+              )}
+            </>
+          )
+        }
+      />
+      {modeBar}
+
+      {/* ---------- The link ---------- */}
+      <Card
+        title="Your invitation link"
+        description="Send it in your WhatsApp chats and groups. Guests write their name and how many are coming."
+        className="mb-6"
+      >
+        {url ? (
+          <>
+            <CopyLinkButton label="Invitation link" url={url} />
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <Button href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} external variant="whatsapp" icon={<WhatsappLogo size={17} weight="fill" />}>
+                Share on WhatsApp
+              </Button>
+              <Button href={`${url}?host=1`} external icon={<ArrowSquareOut size={16} />}>
+                Preview what guests see
+              </Button>
+            </div>
+            <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--ink)]/60">
+              Anyone with this link can reply, so share it only with people you&apos;re inviting.
+            </p>
+          </>
+        ) : (
+          <p className="text-[14px] text-[var(--ink)]/70">Your link isn&apos;t ready. Use “Change” above to switch again, and a new link will be made.</p>
+        )}
+      </Card>
+
+      {/* ---------- Replies ---------- */}
+      <section className="rounded-[20px] border border-[var(--line)] bg-white">
+        <div className="flex flex-col gap-3 border-b border-[var(--line)] px-4 py-3.5 sm:px-5 md:flex-row md:items-center">
+          <h2 className="display text-[16px] font-bold md:mr-2">Replies</h2>
+          {guests.length > 0 && (
+            <>
+              <Segmented<Filter>
+                label="Filter replies"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: "all", label: "All", count: guests.length },
+                  { value: "coming", label: "Coming", count: coming.length },
+                  { value: "declined", label: "Not coming", count: declined.length },
+                ]}
+              />
+              <div className="flex items-center gap-1.5 md:ml-auto">
+                <label className="relative w-full md:w-52">
+                  <MagnifyingGlass size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 opacity-40" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search names"
+                    aria-label="Search replies"
+                    className="w-full rounded-full border border-black/[0.12] bg-white py-2 pl-9 pr-3.5 text-[14px] outline-none transition focus:border-[var(--blue-dark)]"
+                  />
+                </label>
+                <Button size="sm" onClick={exportCsv} icon={<DownloadSimple size={14} />}>
+                  Export
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+
+        {guests.length === 0 ? (
+          <EmptyState icon={<LinkSimple size={22} />} title="No replies yet">
+            Share your link above. Each guest who replies appears here with how many are coming.
+          </EmptyState>
+        ) : rows.length === 0 ? (
+          <EmptyState icon={<MagnifyingGlass size={20} />} title="No replies match">
+            Try another filter or search.
+          </EmptyState>
+        ) : (
+          <ul className="divide-y divide-[var(--line)]">
+            {rows.map((g) => {
+              const note = g.reply?.message;
+              return (
+                <li key={g.id} className="px-4 py-3 transition hover:bg-black/[0.025] sm:px-5">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={g.name} muted={Boolean(g.reply && !g.reply.attending)} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-semibold">{g.name}</p>
+                      <p className="truncate text-[12.5px] text-[var(--ink)]/60">
+                        {g.reply ? `${g.reply.changed ? "Changed" : "Replied"} ${relativeTime(g.reply.replied_at)}` : "No reply yet"}
+                        {/* Guests invited by name before switching to one link. */}
+                        {g.source !== "link" && " · Personal invitation"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <ReplyBadge reply={g.reply} />
+                      {note && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenNote(openNote === g.id ? null : g.id)}
+                          aria-expanded={openNote === g.id}
+                          aria-label={`Read ${g.name}'s note`}
+                          title="Read their note"
+                          className="rounded-full p-1 text-[var(--blue-dark)] transition hover:bg-[var(--blue)]/25"
+                        >
+                          <ChatCircleText size={17} weight="fill" />
+                        </button>
+                      )}
+                      <Menu label={`Actions for ${g.name}`} items={menuItems(g)} />
+                    </div>
+                  </div>
+                  {note && openNote === g.id && (
+                    <p className="dash-rise mt-3 rounded-2xl bg-[var(--cream)] px-4 py-3 text-[14px] leading-relaxed text-[var(--ink)]/80 md:ml-12">
+                      &ldquo;{note}&rdquo;
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {renaming && <RenameSheet token={token} guest={renaming} onClose={() => setRenaming(null)} say={say} />}
+      {confirmElement}
+      <ToastView toast={toast} onDismiss={dismiss} />
+    </>
+  );
+}
+
+function RenameSheet({
+  token,
+  guest,
+  onClose,
+  say,
+}: {
+  token: string;
+  guest: DashboardGuest;
+  onClose: () => void;
+  say: (text: string, error?: boolean) => void;
+}) {
+  const [name, setName] = useState(guest.name);
+  const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    startTransition(async () => {
+      // Only the name changes; their number (if any) and seats stay.
+      const r = await updateGuest(token, guest.id, { name, phone: guest.phone ?? "", seats: guest.seats });
+      if ("error" in r) return setError(r.error);
+      router.refresh();
+      onClose();
+      say(`Saved as ${name.trim()}.`);
+    });
+  }
+
+  return (
+    <Sheet open onClose={onClose} title="Edit name" description="For your list only. Their reply stays the same.">
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[var(--ink)]/60">
+          Name
+          <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_LENGTH.personName} required autoFocus />
+        </label>
+        {error && (
+          <p role="alert" className="rounded-xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button type="submit" variant="primary" disabled={pending}>
+            {pending ? "Saving…" : "Save"}
+          </Button>
+          <Button onClick={onClose}>Cancel</Button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}

@@ -146,15 +146,20 @@ export const getDashboardRsvps = cache(async (inviteId: string): Promise<Dashboa
   return data ?? [];
 });
 
-// The invite's shared reply link ("One link for everyone" in Guests): its code
-// while it's on (null: off), and the people one reply may count. Read apart
-// from getDashboardInvite so the rest of the dashboard never depends on it.
-export async function getOpenLinkState(inviteId: string): Promise<{ code: string | null; seats: number }> {
-  const { data, error } = await getSupabaseAdmin()
-    .from("invites")
-    .select("open_rsvp_token, open_rsvp_seats")
-    .eq("id", inviteId)
-    .maybeSingle();
-  if (error) console.error("getOpenLinkState: failed", error);
-  return { code: data?.open_rsvp_token ?? null, seats: data?.open_rsvp_seats ?? 1 };
-}
+// How the host invites (chosen in the Guests tab) and, when it's one shared
+// link, that link's code. Read apart from getDashboardInvite so the rest of
+// the dashboard never depends on it. An invite that never chose but already
+// has guests invites them personally (the way it worked before the choice).
+export const getInviteMode = cache(
+  async (inviteId: string, guestCount: number): Promise<{ mode: "personal" | "shared" | null; code: string | null }> => {
+    const { data, error } = await getSupabaseAdmin()
+      .from("invites")
+      .select("invite_mode, open_rsvp_token")
+      .eq("id", inviteId)
+      .maybeSingle();
+    if (error) console.error("getInviteMode: failed", error);
+    const stored = data?.invite_mode === "shared" || data?.invite_mode === "personal" ? data.invite_mode : null;
+    const mode = stored ?? (guestCount > 0 ? "personal" : null);
+    return { mode, code: mode === "shared" ? (data?.open_rsvp_token ?? null) : null };
+  }
+);
