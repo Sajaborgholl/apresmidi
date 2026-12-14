@@ -20,6 +20,7 @@ export default function SaveTheDate({
   triggerClassName = "pill",
   triggerLabel = "Save the date",
   guestToken,
+  inlineFile = false,
 }: {
   invite: Invite;
   category?: string;
@@ -28,6 +29,10 @@ export default function SaveTheDate({
   // A real guest's personal-link token: the calendar entry then links to
   // their own invitation, where they can reply (the general link can't).
   guestToken?: string;
+  // Build the Apple/iPhone file here instead of using the invite's
+  // calendar.ics route, which only knows the invite's own date. For a second
+  // event on the page (Sultan & Jana's pre-wedding).
+  inlineFile?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
@@ -70,14 +75,15 @@ export default function SaveTheDate({
 
   // The real guest page serves the file from the route; the customize page's
   // preview has no saved invite yet, so it builds the same file inline.
-  const appleHref = invite.slug
+  const fromRoute = Boolean(invite.slug) && !inlineFile;
+  const appleHref = fromRoute
     ? `/i/${invite.slug}/calendar.ics${guestToken ? `?g=${encodeURIComponent(guestToken)}` : ""}`
-    : `data:text/calendar;charset=utf-8,${encodeURIComponent(icsFile(event, "preview@apresmidi"))}`;
+    : `data:text/calendar;charset=utf-8,${encodeURIComponent(icsFile(event, inlineFile ? `${category}-${invite.slug ?? "preview"}@apresmidi` : "preview@apresmidi"))}`;
 
   const options = [
-    // The route's file opens straight in Calendar on iPhone/Mac; only the
-    // inline preview file needs `download` to be saved rather than shown.
-    { label: "Apple / iPhone", href: appleHref, newTab: false, download: !invite.slug },
+    // The route's file opens straight in Calendar on iPhone/Mac; only an
+    // inline file needs `download` to be saved rather than shown.
+    { label: "Apple / iPhone", href: appleHref, newTab: false, download: !fromRoute },
     { label: "Google Calendar", href: googleCalendarUrl(event), newTab: true, download: false },
     { label: "Outlook.com", href: outlookCalendarUrl(event), newTab: true, download: false },
   ];

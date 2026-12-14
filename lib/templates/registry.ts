@@ -14,6 +14,7 @@ import BirthdayDisco from "@/app/i/[slug]/_designs/BirthdayDisco";
 import BirthdayCreamPink from "@/app/i/[slug]/_designs/BirthdayCreamPink";
 import BirthdayRetroPolaroid from "@/app/i/[slug]/_designs/BirthdayRetroPolaroid";
 import BirthdaySabine18 from "@/app/i/[slug]/_designs/BirthdaySabine18";
+import WeddingSultanJana from "@/app/i/[slug]/_designs/WeddingSultanJana";
 
 // Moved here from app/i/[slug]/_designs/registry.ts: this used to be
 // "page-only" code for the invite-rendering route, but the customize page
@@ -269,6 +270,23 @@ export const TEMPLATE_REGISTRY: TemplateEntry[] = [
       venue_name: true,
       venue_map_url: true,
       photoCount: 1,
+    },
+  },
+  {
+    slug: "wedding-sultan-jana",
+    name: "Sultan & Jana",
+    category: "wedding",
+    component: WeddingSultanJana,
+    previewBackground: "#f0e8dd",
+    fullPreview: true,
+    private: true,
+    fields: {
+      host_names: true,
+      event_date: true,
+      venue_name: true,
+      venue_map_url: true,
+      photoCount: 0,
+      dress_code: true,
     },
   },
 ];
