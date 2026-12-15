@@ -5,37 +5,56 @@ import { dateText, eventNoun, type EventInfo } from "@/lib/whatsappTemplates";
 // themselves (their own WhatsApp, the share menu, a copied link) — unlike
 // lib/whatsappTemplates.ts, which Meta approves for the Après-midi number.
 // The host can rewrite the invitation once (invites.share_message); "{name}"
-// becomes each guest's first name (greetingName) and "{link}" their
-// personal link. Plain functions: the dashboard's browser code uses them.
+// becomes each guest's first name (greetingName), "{link}" their personal
+// link, and "{hosts}", "{event}" and "{date}" the event's own words. Plain
+// functions: the dashboard's browser code uses them.
 
 export const SHARE_MESSAGE_MAX = 1000;
 
 // How to greet a guest: their first name ("Saja Borghol" → "Saja"), or the
 // whole name when it's more than one person ("Rami & Lina", "Rami and
-// Lina", "رامي و لينا", "the Haddads, Saads"). The same name every screen
-// uses when it talks about a guest.
+// Lina", "رامي و لينا", "the Haddads, Saads", "The Haddad family"). A
+// title, kunya or "Abd" keeps the word after it ("Dr. Rami", "Abou Elie",
+// "Um Karim", "Abdel Karim"). The same name every screen uses when it talks
+// about a guest.
+const KEEPS_NEXT_WORD = new Set([
+  "dr", "mr", "mrs", "ms", "miss", "prof", "sheikh", "sheikha", "father", "fr", "sister", "aunt", "auntie", "uncle",
+  "abou", "abu", "um", "umm", "em", "abd", "abdel", "abdul", "abdal",
+  "أبو", "ابو", "أم", "ام", "عبد", "د", "الدكتور", "الشيخ",
+]);
 export function greetingName(name: string): string {
   const n = String(name ?? "").trim().replace(/\s+/g, " ");
   if (/&|,|\+|\band\b|\sو\s/i.test(n)) return n;
-  return n.split(" ")[0] || n;
+  if (/\bfamily\b|عائلة|^the\s/i.test(n)) return n;
+  const words = n.split(" ");
+  const first = (words[0] ?? "").replace(/\.$/, "").toLowerCase();
+  if (KEEPS_NEXT_WORD.has(first) && words.length > 1) return `${words[0]} ${words[1]}`;
+  return words[0] || n;
 }
 
-// The suggested text, with this event's words already in it, so what the
-// host edits reads like a real message.
-export function defaultShareMessage(e: EventInfo): string {
-  return `Hi {name}! You're invited to ${e.hostNames}'s ${eventNoun(e.category)} ${dateText(e.eventDate)}. Here's your personal invitation, with all the details and where to reply: {link}`;
+// The suggested text. The event's names, kind and date are placeholders,
+// filled in when each message is made, so changing the date later reaches
+// every message (unlike words typed in by hand).
+export const DEFAULT_SHARE_MESSAGE =
+  "Hi {name}! You're invited to {hosts}'s {event} {date}. Here's your personal invitation, with all the details and where to reply: {link}";
+export function defaultShareMessage(): string {
+  return DEFAULT_SHARE_MESSAGE;
 }
 
 // Fills one guest's message. The link always goes in, even if the host's
 // text dropped "{link}".
-export function fillShareMessage(template: string, guest: { name: string }, link: string): string {
-  let text = template.replace(/\{name\}/gi, greetingName(guest.name));
+export function fillShareMessage(template: string, e: EventInfo, guest: { name: string }, link: string): string {
+  let text = template
+    .replace(/\{name\}/gi, greetingName(guest.name))
+    .replace(/\{hosts\}/gi, e.hostNames)
+    .replace(/\{event\}/gi, eventNoun(e.category))
+    .replace(/\{date\}/gi, dateText(e.eventDate));
   text = /\{link\}/i.test(text) ? text.replace(/\{link\}/gi, link) : `${text.trimEnd()} ${link}`;
   return text;
 }
 
 export function shareMessage(custom: string | null, e: EventInfo, guest: { name: string }, link: string): string {
-  return fillShareMessage(custom?.trim() || defaultShareMessage(e), guest, link);
+  return fillShareMessage(custom?.trim() || DEFAULT_SHARE_MESSAGE, e, guest, link);
 }
 
 // A nudge for a guest who hasn't replied, from the host's own phone.

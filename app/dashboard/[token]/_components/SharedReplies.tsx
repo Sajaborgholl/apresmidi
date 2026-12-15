@@ -20,7 +20,7 @@ import CopyLinkButton from "@/app/_components/CopyLinkButton";
 import { MAX_LENGTH } from "@/lib/validation";
 import { deleteGuest, updateGuest } from "../guestActions";
 import { duplicateGuestIds, relativeTime, type DashboardGuest } from "../_lib/format";
-import { downloadCsv, sheetText } from "../_lib/csv";
+import { downloadCsv, sheetDateTime, sheetText } from "../_lib/csv";
 import { fieldClass } from "./GuestForm";
 import RecordReplySheet from "./RecordReplySheet";
 import { Avatar, Badge, Button, Card, EmptyState, PageHeader, ReplyBadge } from "./ui";
@@ -87,13 +87,13 @@ export default function SharedReplies({
   function exportCsv() {
     downloadCsv(
       fileName,
-      ["Name", "Reply", "Coming", "Message", "Replied", "Came through"],
+      ["Name", "Reply", "People coming", "Note", "Replied", "Came through"],
       guests.map((g) => [
         sheetText(g.name),
         !g.reply ? "Waiting" : g.reply.attending ? "Coming" : "Not coming",
         g.reply?.attending ? g.reply.guest_count : 0,
         sheetText(g.reply?.message ?? ""),
-        g.reply ? new Date(g.reply.replied_at).toISOString() : "",
+        g.reply ? sheetDateTime(g.reply.replied_at) : "",
         g.source === "link" ? "Shared link" : "Personal invitation",
       ])
     );

@@ -6,6 +6,7 @@ import {
   ArrowCounterClockwise,
   BellRinging,
   CheckCircle,
+  Clock,
   Copy,
   PaperPlaneTilt,
   PencilSimple,
@@ -15,14 +16,14 @@ import {
 } from "@phosphor-icons/react";
 import { formatPhone } from "@/lib/guestRules";
 import { SHARE_MESSAGE_MAX, defaultShareMessage, shareMessage, shareReminder, whatsappChatUrl, greetingName } from "@/lib/shareMessage";
-import type { EventInfo } from "@/lib/whatsappTemplates";
+import { invitationTemplate, type EventInfo } from "@/lib/whatsappTemplates";
 import { useHydrated } from "@/lib/useHydrated";
 import { setShareMessage } from "../actions";
 import { markSelfSent } from "../guestActions";
-import { canRemind, inviteState, notYetInvited, relativeTime, type DashboardGuest } from "../_lib/format";
+import { awaitingReply, inviteState, notYetInvited, relativeTime, remindedToday, type DashboardGuest } from "../_lib/format";
 import { fieldClass } from "./GuestForm";
 import { Button } from "./ui";
-import { Sheet, type Say } from "./ui-client";
+import { Sheet, useConfirm, type Say } from "./ui-client";
 import type { Sender } from "./useSender";
 
 // Everything the Share panel and the one-by-one sender need about the event
@@ -131,19 +132,27 @@ function statusLine(g: DashboardGuest): { text: string; tone: "ok" | "danger" | 
   const state = inviteState(g);
   const d = g.delivery;
   if (g.reply) {
-    const replied = g.reply.attending ? `Coming · ${g.reply.guest_count}` : "Not coming";
+    const replied = g.reply.attending ? `Coming, ${g.reply.guest_count} ${g.reply.guest_count === 1 ? "person" : "people"}` : "Not coming";
     return { text: `${replied} · replied ${relativeTime(g.reply.replied_at)}`, tone: "ok" };
   }
   if (state === "sending") return { text: "Sending from Après-midi…", tone: "muted" };
   // Whether they opened it matters most; WhatsApp's own read tick next.
   const opened = g.first_opened_at ? `opened ${relativeTime(g.last_opened_at ?? g.first_opened_at)}` : null;
+  // A reminder is told apart from the invitation itself.
+  const r = g.reminder;
+  const reminded =
+    r && (r.status === "queued" || r.status === "sending")
+      ? " · reminder on its way"
+      : r && r.status !== "failed" && r.status !== "cancelled"
+        ? ` · reminded ${relativeTime(r.at)}`
+        : "";
   if (state === "sent_app" && d) {
     const after = opened ?? (d.status === "read" ? "read on WhatsApp, not opened yet" : "not opened yet");
-    return { text: `Sent by Après-midi ${relativeTime(d.at)} · ${after}`, tone: "ok" };
+    return { text: `Invitation sent by Après-midi ${relativeTime(d.at)}${reminded} · ${after}`, tone: "ok" };
   }
   if (state === "sent_self") {
-    if (g.self_sent_at) return { text: `Sent by you ${relativeTime(g.self_sent_at)} · ${opened ?? "not opened yet"}`, tone: "ok" };
-    return { text: `Has their invitation · ${opened}`, tone: "ok" };
+    if (g.self_sent_at) return { text: `Invitation sent by you ${relativeTime(g.self_sent_at)}${reminded} · ${opened ?? "not opened yet"}`, tone: "ok" };
+    return { text: `Has their invitation${reminded} · ${opened}`, tone: "ok" };
   }
   if (state === "failed") return { text: "Couldn't be delivered on WhatsApp", tone: "danger" };
   return { text: "Not sent yet", tone: "muted" };
@@ -171,7 +180,7 @@ export default function GuestShareSheet({
   const canShare = hydrated && typeof navigator !== "undefined" && typeof navigator.share === "function";
   const markSent = useMarkSent(ctx.token, say);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(ctx.shareMessage ?? defaultShareMessage(ctx.event));
+  const [draft, setDraft] = useState(ctx.shareMessage ?? defaultShareMessage());
   // The text in use: the host's latest save shows at once, before the
   // dashboard refreshes.
   const [custom, setCustom] = useState(ctx.shareMessage);
@@ -184,7 +193,24 @@ export default function GuestShareSheet({
   const link = ctx.linkBase + g.token;
   const inviteText = shareMessage(custom, ctx.event, g, link);
   const reminderText = shareReminder(ctx.event, g, link);
-  const remind = canRemind(g);
+  // The reminder section shows for anyone waiting on a reply; sending one
+  // from Après-midi waits a day after the last.
+  const remind = awaitingReply(g);
+  const remindWait =
+    remindedToday(g) && g.reminder
+      ? `Reminded ${relativeTime(g.reminder.at)}. You can remind again tomorrow.`
+      : null;
+  const { confirm, element: confirmElement } = useConfirm();
+  const [showTemplate, setShowTemplate] = useState(false);
+  // What the Après-midi number sends: our approved message, not the host's
+  // words (those are for sending it themselves).
+  const linkParts = ctx.linkBase.match(/^(.*)\/i\/([^/]+)\/g\/$/);
+  const templateText = invitationTemplate(ctx.event, g, {
+    siteUrl: linkParts?.[1] ?? "",
+    slug: linkParts?.[2] ?? "",
+    token: g.token,
+  }).preview.split(/\n\n(?=\[)/)[0];
+  const alreadyHasIt = state === "sent_app" || state === "sent_self";
   const noNumber = g.phone ? null : "No WhatsApp number. Add one with Edit guest.";
   const closed = ctx.closedReason;
 
@@ -212,13 +238,15 @@ export default function GuestShareSheet({
   }
 
   function saveMessage(value: string | null) {
+    // The suggested text unchanged: nothing to keep (it stays up to date).
+    if (value?.trim() === defaultShareMessage()) value = null;
     setSaveError("");
     startTransition(async () => {
       const r = await setShareMessage(ctx.token, value);
       if ("error" in r) return setSaveError(r.error);
       const next = value?.trim() ? value.trim() : null;
       setCustom(next);
-      setDraft(next ?? defaultShareMessage(ctx.event));
+      setDraft(next ?? defaultShareMessage());
       setEditing(false);
       router.refresh();
       say(next ? "Your message is saved for every guest." : "Back to the suggested message.");
@@ -229,11 +257,38 @@ export default function GuestShareSheet({
     <Way
       tone="ink"
       icon={<PaperPlaneTilt size={18} />}
-      title={state === "sent_app" || state === "sent_self" ? "Send again from Après-midi" : "Send from Après-midi"}
-      detail="We send it on WhatsApp for you, with delivered and read ticks."
+      title={alreadyHasIt ? "Send again from Après-midi" : "Send from Après-midi"}
+      detail="Sends our standard WhatsApp message for you, with delivered and read ticks."
       disabled={closed ?? noNumber ?? (state === "sending" ? "It's on its way." : null)}
-      onClick={() => sender.send([g.id])}
+      onClick={async () => {
+        if (alreadyHasIt) {
+          const ok = await confirm({
+            title: `Send ${first}'s invitation again?`,
+            text: "They'll get the same WhatsApp message a second time. It can't be taken back.",
+            confirmLabel: "Send again",
+          });
+          if (!ok) return;
+        }
+        sender.send([g.id]);
+      }}
     />
+  );
+  const templatePreview = (
+    <div className="-mt-1 px-1">
+      <button
+        type="button"
+        onClick={() => setShowTemplate((v) => !v)}
+        aria-expanded={showTemplate}
+        className="text-[12px] font-semibold text-[var(--ink)]/75 underline underline-offset-2"
+      >
+        {showTemplate ? "Hide the message" : "See the message Après-midi sends"}
+      </button>
+      {showTemplate && (
+        <p className="mt-2 whitespace-pre-wrap rounded-2xl rounded-tl-md bg-white p-3 text-[13px] leading-relaxed shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
+          {templateText}
+        </p>
+      )}
+    </div>
   );
 
   return (
@@ -272,10 +327,22 @@ export default function GuestShareSheet({
               : "bg-black/[0.04] text-[var(--ink)]/70"
         }`}
       >
-        {status.tone === "danger" ? <WarningCircle size={16} weight="bold" /> : <CheckCircle size={16} weight={status.tone === "ok" ? "fill" : "regular"} />}
+        {status.tone === "danger" ? (
+          <WarningCircle size={16} weight="bold" />
+        ) : status.tone === "ok" ? (
+          <CheckCircle size={16} weight="fill" />
+        ) : (
+          <Clock size={16} />
+        )}
         <span>{status.text}</span>
       </p>
       {state === "failed" && <p className="-mt-3 mb-5 text-[13px] leading-snug text-[var(--danger)]">{panelDeliveryHint(g.delivery?.error ?? null)}</p>}
+      {!g.reply && g.reminder?.status === "failed" && state !== "failed" && (
+        <p className="-mt-3 mb-5 text-[13px] leading-snug text-[var(--danger)]">
+          The last reminder couldn&apos;t be delivered. They still have their invitation.
+        </p>
+      )}
+      {confirmElement}
 
       {remind && (
         <section className="mb-6">
@@ -286,7 +353,7 @@ export default function GuestShareSheet({
               icon={<BellRinging size={18} />}
               title="Remind from Après-midi"
               detail="A short WhatsApp reminder. At most one a day."
-              disabled={closed}
+              disabled={closed ?? remindWait}
               onClick={() => sender.remind([g.id])}
             />
             <Way
@@ -316,6 +383,7 @@ export default function GuestShareSheet({
         </h3>
         <div className="flex flex-col gap-2">
           {sendFromApp}
+          {templatePreview}
           <Way
             tone="whatsapp"
             icon={<WhatsappLogo size={20} weight="fill" />}
@@ -346,7 +414,7 @@ export default function GuestShareSheet({
       {/* The host's words, sent with the link from their own phone. */}
       <section className="mt-6 rounded-2xl bg-[var(--cream)] p-4">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-[13px] font-semibold text-[var(--ink)]/65">Your message</h3>
+          <h3 className="text-[13px] font-semibold text-[var(--ink)]/65">Your message (when you send it yourself)</h3>
           {!editing && (
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)} icon={<PencilSimple size={14} />}>
               Edit
@@ -364,9 +432,11 @@ export default function GuestShareSheet({
               aria-label="Your message"
             />
             <p className="text-[12px] leading-snug text-[var(--ink)]/65">
-              <strong className="font-semibold text-[var(--ink)]">{"{name}"}</strong> becomes each guest&apos;s first name (both names for a couple) and{" "}
-              <strong className="font-semibold text-[var(--ink)]">{"{link}"}</strong> their personal link. Used for every guest you send to
-              yourself; Après-midi&apos;s WhatsApp messages keep their own wording.
+              <strong className="font-semibold text-[var(--ink)]">{"{name}"}</strong> becomes each guest&apos;s first name (both names for a couple),{" "}
+              <strong className="font-semibold text-[var(--ink)]">{"{link}"}</strong> their personal link (added at the end if you remove it),{" "}
+              <strong className="font-semibold text-[var(--ink)]">{"{hosts}"}</strong>, <strong className="font-semibold text-[var(--ink)]">{"{event}"}</strong> and{" "}
+              <strong className="font-semibold text-[var(--ink)]">{"{date}"}</strong> your names, the kind of event and its date, always up to date. Used for every
+              guest you send to yourself; Après-midi&apos;s WhatsApp messages keep their own wording.
             </p>
             {saveError && (
               <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">
@@ -381,7 +451,7 @@ export default function GuestShareSheet({
                 size="sm"
                 onClick={() => {
                   setEditing(false);
-                  setDraft(custom ?? defaultShareMessage(ctx.event));
+                  setDraft(custom ?? defaultShareMessage());
                   setSaveError("");
                 }}
               >

@@ -1,10 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { SquaresFour, UsersThree, ChatCircleText, EnvelopeSimpleOpen, Lock, Check, Copy } from "@phosphor-icons/react";
 import { CountdownPill } from "./ui";
+import PrivateLinkSheet, { usePrivateLinkCopy } from "./PrivateLinkSheet";
+
+// Shown inside a tab the moment it's tapped, while its page loads (each tab
+// waits on the database), so a slow connection never feels like a dead tap.
+function PendingMark() {
+  const { pending } = useLinkStatus();
+  return pending ? <span aria-hidden className="dash-pending" /> : null;
+}
 
 const NAV = [
   { href: "", label: "Overview", icon: SquaresFour },
@@ -37,17 +45,10 @@ export default function Sidebar({
   const count = (href: string) => (href === "/guests" ? guestCount : href === "/messages" ? messageCount : 0);
 
   // There's no account behind the dashboard: this link is the only way back
-  // in, so it's one tap to copy (to bookmark, or email to yourself).
-  const [copied, setCopied] = useState(false);
-  async function copyDashboardLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.origin + base);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard blocked: nothing useful to show; the address bar has it.
-    }
-  }
+  // in, so it's easy to copy (to bookmark, or email to yourself), but always
+  // next to a warning, so it isn't mistaken for the link guests get.
+  const { state: copyState, copy: copyDashboardLink } = usePrivateLinkCopy(base);
+  const [linkSheet, setLinkSheet] = useState(false);
 
   return (
     <>
@@ -77,12 +78,13 @@ export default function Sidebar({
                 key={label}
                 href={base + href}
                 aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[14px] transition ${
+                className={`relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[14px] transition ${
                   active ? "bg-[var(--ink)] font-semibold text-[var(--cream)]" : "font-medium text-[var(--ink)]/65 hover:bg-black/[0.04] hover:text-[var(--ink)]"
                 }`}
               >
                 <Icon size={18} weight={active ? "fill" : "regular"} />
                 <span className="flex-1">{label}</span>
+                <PendingMark />
                 {n > 0 && (
                   <span
                     className={`min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[12px] font-semibold tabular-nums leading-none ${
@@ -107,14 +109,17 @@ export default function Sidebar({
             onClick={copyDashboardLink}
             className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-black/15 px-3 py-1.5 text-[12px] font-semibold transition hover:border-black/30 active:scale-[0.97]"
           >
-            {copied ? <Check size={13} weight="bold" /> : <Copy size={13} />}
-            {copied ? "Copied" : "Copy dashboard link"}
+            {copyState === "copied" ? <Check size={13} weight="bold" /> : <Copy size={13} />}
+            {copyState === "copied" ? "Copied" : "Copy dashboard link"}
           </button>
+          <p role="status" className="mt-1.5 text-[12px] text-[var(--danger)]">
+            {copyState === "failed" && "Couldn't copy. Copy the address from your browser's address bar instead."}
+          </p>
         </div>
       </aside>
 
       {/* ---------- Mobile / tablet: top bar ---------- */}
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--line)] bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--line)] bg-white/90 px-4 py-1 backdrop-blur lg:hidden">
         <Link href={base} className="shrink-0" aria-label="Overview">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.svg" alt="Après-midi" className="h-6 w-auto" />
@@ -123,15 +128,16 @@ export default function Sidebar({
           <span className="truncate text-[13px] font-medium text-[var(--ink)]/65">{hostNames}</span>
           <button
             type="button"
-            onClick={copyDashboardLink}
-            aria-label="Copy your dashboard link"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/15 px-2.5 py-1 text-[12px] font-semibold transition active:scale-[0.97]"
+            onClick={() => setLinkSheet(true)}
+            aria-haspopup="dialog"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-black/15 px-3 text-[12px] font-semibold transition active:scale-[0.97]"
           >
-            {copied ? <Check size={12} weight="bold" /> : <Lock size={12} />}
-            {copied ? "Copied" : "Copy link"}
+            <Lock size={13} />
+            Private link
           </button>
         </span>
       </div>
+      <PrivateLinkSheet open={linkSheet} onClose={() => setLinkSheet(false)} base={base} />
 
       {/* ---------- Mobile / tablet: bottom tabs ---------- */}
       <nav
@@ -154,6 +160,7 @@ export default function Sidebar({
                 <Icon size={20} weight={active ? "fill" : "regular"} />
               </span>
               {label}
+              <PendingMark />
               {n > 0 && (
                 <span className="absolute left-1/2 top-1.5 ml-2 min-w-[16px] rounded-full bg-[var(--blue-dark)] px-1 text-center text-[9.5px] font-bold leading-4 text-white">
                   {n}

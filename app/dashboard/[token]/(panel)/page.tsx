@@ -17,7 +17,7 @@ import {
   X,
 } from "@phosphor-icons/react/dist/ssr";
 import { getDashboardGuests, getDashboardInvite, getDashboardRsvps, getEarlierRsvps, getInviteMode } from "../_lib/data";
-import { canRemind, notYetInvited, relativeTime, summarizeGuests } from "../_lib/format";
+import { canRemind, inviteState, notYetInvited, relativeTime, summarizeGuests } from "../_lib/format";
 import { Avatar, Button, Card, CountdownPill, EmptyState, PageHeader, ProgressBar, ReplyBadge, StatTile } from "../_components/ui";
 import SavedBanner from "../_components/SavedBanner";
 import { eventDayPassed, formatReplyBy, replyDeadlinePassed } from "@/lib/calendar";
@@ -156,14 +156,21 @@ export default async function DashboardOverviewPage({
       if (g.first_opened_at && !g.reply) {
         items.push({ id: `${g.id}-open`, at: g.first_opened_at, icon: <Eye size={13} />, tone: "bg-[var(--blue)]/30 text-[var(--ink)]/70", title: g.name, detail: "Opened their invitation" });
       }
-      if (g.delivery?.status === "failed") {
+      // Only a problem still worth acting on: an invitation that never
+      // arrived, or a reminder to someone who still hasn't replied.
+      const failures = [
+        inviteState(g) === "failed" && g.delivery ? { what: "Invitation", at: g.delivery.at } : null,
+        !g.reply && g.reminder?.status === "failed" ? { what: "Reminder", at: g.reminder.at } : null,
+      ];
+      for (const f of failures) {
+        if (!f) continue;
         items.push({
-          id: `${g.id}-failed`,
-          at: g.delivery.at,
+          id: `${g.id}-failed-${f.what}`,
+          at: f.at,
           icon: <WarningCircle size={14} weight="bold" />,
           tone: "bg-[var(--danger-soft)] text-[var(--danger)]",
           title: g.name,
-          detail: `${g.delivery.kind === "reminder" ? "Reminder" : "Invitation"} couldn't be delivered`,
+          detail: `${f.what} couldn't be delivered`,
         });
       }
       return items;
@@ -322,7 +329,14 @@ export default async function DashboardOverviewPage({
             <ul className="flex flex-col gap-3">
               {notes.map((r) => (
                 <li key={r.id} className="rounded-2xl bg-[var(--cream)] p-4">
-                  <p className="line-clamp-3 text-[14px] leading-relaxed text-[var(--ink)]/85">&ldquo;{r.message}&rdquo;</p>
+                  {r.recorded_by_host ? (
+                    <p className="line-clamp-3 text-[14px] leading-relaxed text-[var(--ink)]/80">
+                      <span className="font-semibold text-[var(--ink)]/65">Your note: </span>
+                      {r.message}
+                    </p>
+                  ) : (
+                    <p dir="auto" className="line-clamp-3 text-[14px] leading-relaxed text-[var(--ink)]/85">&ldquo;{r.message}&rdquo;</p>
+                  )}
                   <div className="mt-3 flex items-center gap-2.5">
                     <Avatar name={r.guest_name} size="sm" muted={!r.attending} />
                     <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{r.guest_name}</span>

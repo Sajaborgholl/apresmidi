@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import type { DashboardGuest, DashboardInvite, DashboardRsvp, SendingState } from "./format";
+import type { DashboardGuest, DashboardInvite, DashboardRsvp, SendingState, WhatsappMessage } from "./format";
 
 export const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -10,13 +10,17 @@ export const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:30
 // dashboard_token. Wrapped in cache() so the layout and the page it wraps
 // share a single query per request instead of each looking the token up.
 export const getDashboardInvite = cache(async (token: string): Promise<DashboardInvite> => {
-  const { data: invite } = await getSupabaseAdmin()
+  const { data: invite, error } = await getSupabaseAdmin()
     .from("invites")
     .select(
       "id, slug, host_names, event_date, venue_name, venue_map_url, dress_code, guest_message, highlights, reply_by, photo_urls, paid_at, status, share_message, templates(slug, name, category)"
     )
     .eq("dashboard_token", token)
     .maybeSingle();
+
+  // A database hiccup isn't a bad link: show the error page (with "Try
+  // again"), not "This dashboard link doesn't work".
+  if (error) throw new Error(`getDashboardInvite: ${error.message}`);
 
   // Defense in depth: token possession alone isn't sufficient — an invite
   // that isn't (or is no longer) 'live' must not show RSVP data just
@@ -75,24 +79,31 @@ export const getDashboardGuests = cache(async (inviteId: string): Promise<Dashbo
   // Only messages to the guest's current number count: after the host
   // changes a number, the guest shows as "Not sent" until it's sent there.
   const phoneOf = new Map((guests ?? []).map((g) => [g.id as string, g.phone as string | null]));
-  const latestMessage = new Map<string, NonNullable<typeof messages>[number]>();
+  // The latest invitation and the latest reminder, kept apart: a reminder
+  // never changes where the invitation stands.
+  type MessageRow = NonNullable<typeof messages>[number];
+  const latestInvite = new Map<string, MessageRow>();
+  const latestReminder = new Map<string, MessageRow>();
   for (const m of messages ?? []) {
-    if (m.guest_id && !latestMessage.has(m.guest_id) && m.to_phone === phoneOf.get(m.guest_id)) latestMessage.set(m.guest_id, m);
+    if (!m.guest_id || m.to_phone !== phoneOf.get(m.guest_id)) continue;
+    const latest = m.kind === "reminder" ? latestReminder : latestInvite;
+    if (!latest.has(m.guest_id)) latest.set(m.guest_id, m);
   }
+  const shown = (m: MessageRow | undefined) =>
+    m
+      ? {
+          status: m.status as WhatsappMessage["status"],
+          error: m.error ?? null,
+          at: m.sent_at ?? m.created_at,
+        }
+      : null;
   return (guests ?? []).map((g) => {
     const r = byGuest.get(g.id);
-    const m = latestMessage.get(g.id);
     return {
       ...g,
       source: g.source === "link" ? ("link" as const) : ("host" as const),
-      delivery: m
-        ? {
-            kind: m.kind as "invite" | "reminder",
-            status: m.status as NonNullable<DashboardGuest["delivery"]>["status"],
-            error: m.error ?? null,
-            at: m.sent_at ?? m.created_at,
-          }
-        : null,
+      delivery: shown(latestInvite.get(g.id)),
+      reminder: shown(latestReminder.get(g.id)),
       reply: r
         ? {
             attending: r.attending,
@@ -142,10 +153,10 @@ export const getEarlierRsvps = cache(async (inviteId: string): Promise<Dashboard
 export const getDashboardRsvps = cache(async (inviteId: string): Promise<DashboardRsvp[]> => {
   const { data } = await getSupabaseAdmin()
     .from("rsvps")
-    .select("id, guest_name, attending, guest_count, message, created_at")
+    .select("id, guest_name, attending, guest_count, message, created_at, recorded_by_host")
     .eq("invite_id", inviteId)
     .order("created_at", { ascending: false });
-  return data ?? [];
+  return (data ?? []).map((r) => ({ ...r, recorded_by_host: Boolean(r.recorded_by_host) }));
 });
 
 // How the host invites (chosen in the Guests tab) and, when it's one shared

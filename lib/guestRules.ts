@@ -82,7 +82,7 @@ export function checkGuest(
   if (!name) return { error: "Add the guest's name." };
   if (name.length > MAX_LENGTH.personName) return { error: `Names can be at most ${MAX_LENGTH.personName} characters.` };
 
-  let phone = String(raw.phone ?? "").trim();
+  let phone = toLatinDigits(String(raw.phone ?? "")).trim();
   // "00961…" is the same as "+961…".
   if (phone.startsWith("00")) phone = phone.slice(2);
   phone = phone.replace(/\D/g, "");
@@ -90,9 +90,9 @@ export function checkGuest(
     const seats = checkSeats(raw.seats);
     return typeof seats === "number" ? { guest: { name, phone: "", seats } } : seats;
   }
-  if (phone.length < WHATSAPP_DIGITS.min || phone.length > WHATSAPP_DIGITS.max) {
-    return { error: "Enter a full WhatsApp number with the country code (e.g. +961 70 123 456)." };
-  }
+  const checked = checkPhone(phone);
+  if ("error" in checked) return checked;
+  phone = checked.phone;
 
   const seats = checkSeats(raw.seats);
   if (typeof seats !== "number") return seats;
@@ -100,9 +100,33 @@ export function checkGuest(
   return { guest: { name, phone, seats } };
 }
 
+// Digits typed on an Arabic or Persian keyboard (٠١٢… / ۰۱۲…), as 0-9.
+export function toLatinDigits(text: string): string {
+  return text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String((d.charCodeAt(0) & 0xf) % 10));
+}
+
+const TOO_SHORT = "That number looks too short. Type it as you'd dial it, e.g. 70 123 456 or 03 123 456.";
+const TOO_LONG = "That number looks too long. Check it, and type it as you'd dial it, e.g. 70 123 456.";
+
+// A full number (country code first, digits only) checked digit by digit
+// after its country code: Lebanon's are 7 or 8 digits ("3 123 456",
+// "70 123 456"); elsewhere 6 to 12, to catch typos without blocking real
+// numbers we don't know the rules for. "+961 0…" drops the 0.
+export function checkPhone(digits: string): { phone: string } | { error: string } {
+  if (digits.length < WHATSAPP_DIGITS.min) return { error: TOO_SHORT };
+  const code = DIAL_CODES.find((c) => digits.startsWith(c));
+  if (!code) return { error: "Check the country code: this number doesn't start with one we know." };
+  let rest = digits.slice(code.length);
+  if (code === "961") rest = rest.replace(/^0+/, "");
+  const [min, max] = code === "961" ? [7, 8] : [6, 12];
+  if (rest.length < min) return { error: TOO_SHORT };
+  if (rest.length > max || code.length + rest.length > WHATSAPP_DIGITS.max) return { error: TOO_LONG };
+  return { phone: code + rest };
+}
+
 // Seats as typed (empty means 1), or the problem written for the host.
 export function checkSeats(raw: unknown): number | { error: string } {
-  const seatsText = String(raw ?? "").trim();
+  const seatsText = toLatinDigits(String(raw ?? "")).trim();
   const seats = seatsText === "" ? 1 : Number(seatsText);
   if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS_PER_GUEST) {
     return { error: `Seats must be a whole number from 1 to ${MAX_SEATS_PER_GUEST}.` };
@@ -131,5 +155,5 @@ export function formatPhone(digits: string): string {
   return `+${code} ${groups.join(" ")}`;
 }
 
-// Every country code, longest first, for formatPhone.
+// Every country code, longest first, for formatPhone and checkPhone.
 const DIAL_CODES = [...new Set(COUNTRY_CODES.map((c) => c.dial.replace(/\D/g, "")))].sort((a, b) => b.length - a.length);

@@ -43,6 +43,7 @@ export default function AddGuestsSheet({
   token,
   say,
   onSendInvites,
+  existing,
 }: {
   open: boolean;
   onClose: () => void;
@@ -50,6 +51,9 @@ export default function AddGuestsSheet({
   say: Say;
   // Opens the Send panel: the next step once guests are in.
   onSendInvites: () => void;
+  // The guests already on the list, so the import preview can flag numbers
+  // that are already there.
+  existing: { name: string; phone: string | null }[];
 }) {
   const [tab, setTab] = useState<Tab>("one");
   const [importCountry, setImportCountry] = useState(DEFAULT_COUNTRY);
@@ -113,7 +117,20 @@ export default function AddGuestsSheet({
     }
   }
 
-  const checked = preview?.map((r) => checkGuest(r)) ?? [];
+  // Each row checked as the server will: its fields, then whether its number
+  // is already on the list or came up earlier in the file.
+  const onList = new Map(existing.flatMap((g) => (g.phone ? [[g.phone, g.name] as const] : [])));
+  const firstRow = new Map<string, number>();
+  const checked = (preview ?? []).map((r, i): ReturnType<typeof checkGuest> => {
+    const c = checkGuest(r);
+    if (!("guest" in c)) return c;
+    const name = onList.get(c.guest.phone);
+    if (name) return { error: `Already on your list (as ${name}).` };
+    const earlier = firstRow.get(c.guest.phone);
+    if (earlier !== undefined) return { error: `Same number as row ${earlier + 1}.` };
+    firstRow.set(c.guest.phone, i);
+    return c;
+  });
   const valid = checked.flatMap((c) => ("guest" in c ? [c.guest] : []));
   const problems = checked.length - valid.length;
 

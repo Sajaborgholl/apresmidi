@@ -23,10 +23,10 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { formatPhone } from "@/lib/guestRules";
+import { formatPhone, toLatinDigits } from "@/lib/guestRules";
 import { deleteGuest, deleteGuests, markSelfSent, updateGuest } from "../guestActions";
 import { canRemind, duplicateGuestIds, inviteState, notYetInvited, relativeTime, type DashboardGuest, type SendingState } from "../_lib/format";
-import { downloadCsv, sheetText } from "../_lib/csv";
+import { downloadCsv, sheetDateTime, sheetText } from "../_lib/csv";
 import AddGuestsSheet from "./AddGuestsSheet";
 import GuestForm from "./GuestForm";
 import GuestShareSheet, { type ShareContext } from "./GuestShareSheet";
@@ -79,7 +79,7 @@ function DeliveryBadge({ guest }: { guest: DashboardGuest }) {
   // Replied through the shared link: nothing was sent to them.
   if (!d && guest.source === "link") return <Badge tone="outline" icon={<LinkSimple size={12} weight="bold" />}>Shared link</Badge>;
   if (!d) return <Badge tone="outline">Not sent</Badge>;
-  const what = d.kind === "reminder" ? "Reminder" : "Invite";
+  const what = "Invite";
   switch (d.status) {
     case "queued":
     case "sending":
@@ -155,10 +155,21 @@ function status(g: DashboardGuest): Filter {
 
 function activityLine(g: DashboardGuest) {
   if (g.reply) return `${g.reply.recorded_by_host ? "Recorded by you" : g.reply.changed ? "Changed" : "Replied"} ${relativeTime(g.reply.replied_at)}`;
-  if (g.first_opened_at) return `Opened ${relativeTime(g.last_opened_at ?? g.first_opened_at)}`;
-  if (g.self_sent_at) return `Sent by you ${relativeTime(g.self_sent_at)}`;
-  if (g.delivery && g.delivery.status !== "failed" && g.delivery.status !== "cancelled") return `Sent ${relativeTime(g.delivery.at)}`;
+  const r = g.reminder;
+  // Reminders are added to the line, so the host sees one went out.
+  const reminded = r && r.status !== "failed" && r.status !== "cancelled" ? ` · reminded ${relativeTime(r.at)}` : "";
+  if (g.first_opened_at) return `Opened ${relativeTime(g.last_opened_at ?? g.first_opened_at)}${reminded}`;
+  if (g.self_sent_at) return `Sent by you ${relativeTime(g.self_sent_at)}${reminded}`;
+  if (g.delivery && g.delivery.status !== "failed" && g.delivery.status !== "cancelled") return `Sent ${relativeTime(g.delivery.at)}${reminded}`;
   return `Added ${relativeTime(g.created_at)}`;
+}
+
+// A problem with the latest WhatsApp message to this guest, in words they
+// can act on: their invitation didn't arrive, or a reminder didn't.
+function problemHint(g: DashboardGuest): string | null {
+  if (inviteState(g) === "failed") return deliveryHint(g.delivery?.error ?? null);
+  if (!g.reply && g.reminder?.status === "failed") return "The reminder couldn't be delivered. They still have their invitation.";
+  return null;
 }
 
 export default function GuestList({
@@ -237,7 +248,7 @@ export default function GuestList({
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     // Local format works too: "03 123 456" finds +961 3 123 456.
-    const qDigits = q.replace(/\D/g, "").replace(/^0+/, "");
+    const qDigits = toLatinDigits(q).replace(/\D/g, "").replace(/^0+/, "");
     const shown = guests.filter((g) => {
       const matches = !q || g.name.toLowerCase().includes(q) || (qDigits !== "" && Boolean(g.phone?.includes(qDigits)));
       return (filter === "all" || filter === status(g)) && matches;
@@ -250,6 +261,16 @@ export default function GuestList({
     }
     return shown;
   }, [guests, filter, query, sort]);
+
+  // Changing the filter or search keeps only the ticked guests still on
+  // screen, so an action never reaches guests the host can't see.
+  const view = `${filter}|${query}`;
+  const [prevView, setPrevView] = useState(view);
+  if (view !== prevView) {
+    setPrevView(view);
+    const shown = new Set(rows.map((g) => g.id));
+    if ([...selected].some((id) => !shown.has(id))) setSelected(new Set([...selected].filter((id) => shown.has(id))));
+  }
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -290,8 +311,11 @@ export default function GuestList({
 
   async function removeSelected() {
     const ids = [...selected];
+    // Up to three, by name: the host sees exactly who goes.
+    const names = guests.filter((g) => selected.has(g.id)).map((g) => g.name);
+    const named = names.length <= 3 ? (names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`) : null;
     const ok = await confirm({
-      title: `Remove ${ids.length} guest${ids.length === 1 ? "" : "s"}?`,
+      title: named ? `Remove ${named}?` : `Remove ${ids.length} guests?`,
       text: "Their personal links will stop working, and any messages still waiting to go out are stopped. Any replies they gave stay under Earlier replies.",
       confirmLabel: `Remove ${ids.length}`,
       danger: true,
@@ -309,15 +333,15 @@ export default function GuestList({
   function exportCsv(list: DashboardGuest[] = guests) {
     downloadCsv(
       fileName,
-      ["Name", "WhatsApp", "Seats", "Reply", "Coming", "Message", "Opened", "Personal link"],
+      ["Name", "WhatsApp", "Seats", "Reply", "People coming", "Note", "Opened", "Personal link"],
       list.map((g) => [
         sheetText(g.name),
         g.phone ? formatPhone(g.phone) : "",
         g.seats,
-        !g.reply ? "Waiting" : g.reply.attending ? "Coming" : "Not coming",
+        g.reply ? (g.reply.attending ? "Coming" : "Not coming") : notYetInvited(g) ? "Not sent" : "Waiting",
         g.reply?.attending ? g.reply.guest_count : 0,
         sheetText(g.reply?.message ?? ""),
-        g.first_opened_at ? new Date(g.first_opened_at).toISOString() : "",
+        g.first_opened_at ? sheetDateTime(g.first_opened_at) : "",
         linkBase + g.token,
       ])
     );
@@ -400,6 +424,8 @@ export default function GuestList({
   const sharingGuest = sharing ? guests.find((g) => g.id === sharing) ?? null : null;
   const recordingGuest = recording ? guests.find((g) => g.id === recording) ?? null : null;
   const selectedUnsent = selectedGuests.filter(notYetInvited).length;
+  // Phones show one action in the selection bar; the rest go in its menu.
+  const phoneAction = selectedUnsent > 0 && !closedReason ? "send" : selectedRemindable > 0 && !closedReason ? "remind" : null;
 
   return (
     <>
@@ -566,7 +592,7 @@ export default function GuestList({
           <ul className="divide-y divide-[var(--line)]">
             {rows.map((g) => {
               const declined = Boolean(g.reply && !g.reply.attending);
-              const failed = g.delivery?.status === "failed";
+              const problem = problemHint(g);
               const note = g.reply?.message;
               return (
                 <li key={g.id} className={`px-4 py-3 transition sm:px-5 ${selected.has(g.id) ? "bg-[var(--blue)]/[0.12]" : "hover:bg-black/[0.025]"}`}>
@@ -598,8 +624,8 @@ export default function GuestList({
                             <DuplicateTag />
                           </span>
                         )}
-                        {failed ? (
-                          <p className="mt-1 text-[12px] leading-snug text-[var(--danger)] md:hidden">{deliveryHint(g.delivery?.error ?? null)}</p>
+                        {problem ? (
+                          <p className="mt-1 text-[12px] leading-snug text-[var(--danger)] md:hidden">{problem}</p>
                         ) : (
                           <p className="mt-1 truncate text-[12px] text-[var(--ink)]/65 md:hidden">{activityLine(g)}</p>
                         )}
@@ -610,8 +636,8 @@ export default function GuestList({
 
                     <div className="hidden min-w-0 flex-col items-start gap-1 md:flex">
                       <DeliveryBadge guest={g} />
-                      {failed ? (
-                        <span className="text-[12px] leading-snug text-[var(--danger)]">{deliveryHint(g.delivery?.error ?? null)}</span>
+                      {problem ? (
+                        <span className="text-[12px] leading-snug text-[var(--danger)]">{problem}</span>
                       ) : (
                         <span className="truncate text-[12px] text-[var(--ink)]/65">{activityLine(g)}</span>
                       )}
@@ -647,28 +673,24 @@ export default function GuestList({
       {/* ---------- Selection bar ---------- */}
       {selected.size > 0 && (
         <div className="fixed inset-x-0 bottom-[calc(80px+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 lg:bottom-6 lg:pl-[264px]">
-          <div className="dash-rise flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full bg-[var(--ink)] py-1.5 pl-4 pr-1.5 text-[var(--cream)] shadow-[0_16px_48px_rgba(28,24,19,0.3)]">
-            <span className="whitespace-nowrap pr-2 text-[14px] font-semibold tabular-nums">{selected.size} selected</span>
-            {/* Phones have no column titles, so "select all" lives here. */}
-            {!allShownSelected && (
-              <button
-                type="button"
-                onClick={toggleAllShown}
-                className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] underline underline-offset-2 transition hover:bg-white/10 md:hidden"
-              >
-                Select all {rows.length}
-              </button>
-            )}
+          <div
+            role="toolbar"
+            aria-label="Selected guests"
+            className="dash-rise flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-[var(--ink)] py-1.5 pl-3 pr-1.5 text-[var(--cream)] shadow-[0_16px_48px_rgba(28,24,19,0.3)] md:gap-1.5 md:pl-4"
+          >
+            <span aria-live="polite" className="whitespace-nowrap pr-1.5 text-[14px] font-semibold tabular-nums md:pr-2">
+              {selected.size} selected
+            </span>
             {/* Only for guests who haven't got theirs: re-sending one is in their own panel. */}
             {selectedUnsent > 0 && !closedReason && (
               <button
                 type="button"
                 onClick={() => setSheet("selected")}
                 disabled={sender.pending}
-                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--cream)] px-3.5 text-[13px] font-semibold text-[var(--ink)] transition hover:bg-white disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--cream)] px-3.5 text-[13px] font-semibold text-[var(--ink)] transition hover:bg-white disabled:opacity-50"
               >
                 <PaperPlaneTilt size={14} />
-                Send to {selectedUnsent}
+                Send <span className="hidden sm:inline">to</span> {selectedUnsent}
               </button>
             )}
             {selectedUnsent > 0 && (
@@ -676,7 +698,7 @@ export default function GuestList({
                 type="button"
                 onClick={() => void markSelectedSent()}
                 disabled={marking}
-                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10 disabled:opacity-50"
+                className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10 disabled:opacity-50 md:inline-flex"
               >
                 <Check size={14} weight="bold" />
                 {marking ? "Saving…" : "Mark as sent"}
@@ -687,7 +709,7 @@ export default function GuestList({
                 type="button"
                 onClick={() => sender.remind([...selected])}
                 disabled={sender.pending}
-                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10 disabled:opacity-50"
+                className={`${phoneAction === "remind" ? "inline-flex" : "hidden md:inline-flex"} min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10 disabled:opacity-50`}
               >
                 <BellRinging size={14} />
                 Remind {selectedRemindable}
@@ -696,7 +718,7 @@ export default function GuestList({
             <button
               type="button"
               onClick={() => exportCsv(selectedGuests)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10"
+              className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10 md:inline-flex"
             >
               <DownloadSimple size={14} />
               Export
@@ -704,16 +726,33 @@ export default function GuestList({
             <button
               type="button"
               onClick={removeSelected}
-              className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[#F4B4AE] transition hover:bg-white/10"
+              className="hidden min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[#F4B4AE] transition hover:bg-white/10 md:inline-flex"
             >
               <Trash size={14} />
               Remove
             </button>
+            {/* Phones: the rest, in a menu that opens upwards. */}
+            <div className="md:hidden">
+              <Menu
+                label="More actions"
+                up
+                triggerClassName="inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--cream)] transition hover:bg-white/10"
+                items={[
+                  ...(!allShownSelected ? [{ label: `Select all ${rows.length}`, icon: <CheckSquare size={16} />, onSelect: toggleAllShown }] : []),
+                  ...(selectedUnsent > 0 ? [{ label: "Mark as sent", icon: <Check size={16} weight="bold" />, onSelect: () => void markSelectedSent() }] : []),
+                  ...(selectedRemindable > 0 && !closedReason && phoneAction !== "remind"
+                    ? [{ label: `Remind ${selectedRemindable}`, icon: <BellRinging size={16} />, onSelect: () => sender.remind([...selected]) }]
+                    : []),
+                  { label: "Export", icon: <DownloadSimple size={16} />, onSelect: () => exportCsv(selectedGuests) },
+                  { label: "Remove", icon: <Trash size={16} />, danger: true, onSelect: () => void removeSelected() },
+                ]}
+              />
+            </div>
             <button
               type="button"
               onClick={() => setSelected(new Set())}
               aria-label="Clear selection"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition hover:bg-white/10"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/10"
             >
               <X size={16} />
             </button>
@@ -722,7 +761,7 @@ export default function GuestList({
       )}
 
       {/* ---------- Panels ---------- */}
-      {sheet === "add" && <AddGuestsSheet open onClose={() => setSheet(null)} token={token} say={say} onSendInvites={() => setSheet("invite")} />}
+      {sheet === "add" && <AddGuestsSheet open onClose={() => setSheet(null)} token={token} say={say} onSendInvites={() => setSheet("invite")} existing={guests} />}
       {sheet !== null && sheet !== "add" && (
         <SendSheet
           key={sheet}

@@ -17,6 +17,21 @@ export function dialCodeForCountry(name: string): string {
   return COUNTRY_CODES.find((c) => c.name === name)?.dial ?? "";
 }
 
+// Which country a stored number (country code first, digits only) is from:
+// the longest code it starts with. For codes several countries share, the
+// one most guests will have (+1: United States, +7: Russia). Undefined when
+// no code matches.
+const SHARED_CODE_DEFAULT: Record<string, string> = { "1": "United States", "7": "Russia", "44": "United Kingdom" };
+export function countryForPhone(digits: string): string | undefined {
+  const all = String(digits ?? "").replace(/\D/g, "");
+  const matches = COUNTRY_CODES.map((c) => ({ ...c, code: c.dial.replace(/\D/g, "") })).filter((c) => all.startsWith(c.code));
+  if (matches.length === 0) return undefined;
+  const longest = Math.max(...matches.map((c) => c.code.length));
+  const best = matches.filter((c) => c.code.length === longest);
+  const preferred = SHARED_CODE_DEFAULT[best[0].code];
+  return (best.find((c) => c.name === preferred) ?? best[0]).name;
+}
+
 export const COUNTRY_CODES: CountryCode[] = [
   { name: "Afghanistan", dial: "+93" },
   { name: "Albania", dial: "+355" },

@@ -21,7 +21,8 @@ const VARIANT: Record<ButtonVariant, string> = {
   ghost: "text-[var(--ink)]/70 hover:bg-black/[0.05] hover:text-[var(--ink)]",
   danger: "bg-[var(--danger)] text-white hover:opacity-90",
   light: "bg-[var(--cream)] text-[var(--ink)] hover:bg-white",
-  whatsapp: "bg-[var(--whatsapp)] text-white hover:opacity-90",
+  // Ink, not white, on the WhatsApp green: white on it is too faint to read.
+  whatsapp: "bg-[var(--whatsapp)] text-[var(--ink)] hover:opacity-90",
 };
 const SIZE: Record<ButtonSize, string> = {
   sm: "min-h-[34px] px-3 text-[13px]",

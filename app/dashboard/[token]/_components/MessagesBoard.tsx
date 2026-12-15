@@ -33,7 +33,17 @@ export default function MessagesBoard({ messages }: { messages: DashboardRsvp[] 
       <div className="columns-1 gap-4 md:columns-2 xl:columns-3">
         {shown.map((r) => (
           <figure key={r.id} className="mb-4 break-inside-avoid rounded-[20px] border border-[var(--line)] bg-white p-5 sm:p-6">
-            <blockquote className="text-[16px] leading-relaxed text-[var(--ink)]/85">&ldquo;{r.message}&rdquo;</blockquote>
+            {r.recorded_by_host ? (
+              // The host's own note, from recording the reply: not a quote.
+              <>
+                <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-[var(--ink)]/65">Your note</p>
+                <p className="whitespace-pre-line break-words text-[15px] leading-relaxed text-[var(--ink)]/80">{r.message}</p>
+              </>
+            ) : (
+              <blockquote dir="auto" className="whitespace-pre-line break-words text-[16px] leading-relaxed text-[var(--ink)]/85">
+                &ldquo;{r.message}&rdquo;
+              </blockquote>
+            )}
             <figcaption className="mt-5 flex items-center gap-3 border-t border-[var(--line)] pt-4">
               <Avatar name={r.guest_name} muted={!r.attending} />
               <div className="min-w-0 flex-1">

@@ -49,7 +49,7 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
           target="_blank"
           rel="noopener noreferrer"
           className="mt-3 flex w-full items-center justify-center rounded-full py-3.5 text-sm font-semibold transition hover:opacity-90 active:scale-[0.97]"
-          style={{ background: "#25D366", color: "#fff" }}
+          style={{ background: "var(--whatsapp)", color: "var(--ink)" }}
         >
           Message us on WhatsApp
         </a>

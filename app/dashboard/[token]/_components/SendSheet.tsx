@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ArrowSquareOut, BellRinging, DeviceMobile, PaperPlaneTilt, UsersThree, WhatsappLogo } from "@phosphor-icons/react";
 import { shareReminder, greetingName } from "@/lib/shareMessage";
 import { invitationTemplate, reminderTemplate } from "@/lib/whatsappTemplates";
-import { canRemind, notYetInvited, type DashboardGuest } from "../_lib/format";
+import { awaitingReply, canRemind, notYetInvited, remindedToday, type DashboardGuest } from "../_lib/format";
 import { guestShareText, type ShareContext } from "./GuestShareSheet";
 import type { GuidedKind } from "./GuidedSendSheet";
 import { Button } from "./ui";
@@ -48,6 +48,8 @@ export default function SendSheet({
   const [via, setVia] = useState<Via>("app");
   const notSent = guests.filter(notYetInvited);
   const remindable = guests.filter(canRemind);
+  // Waiting on a reply but reminded in the last day: left out until tomorrow.
+  const remindedTodayCount = guests.filter((g) => awaitingReply(g) && remindedToday(g)).length;
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   // Ticked guests split in two: those who never got it, and those who did
   // (re-sending to them is opt-in, so nobody gets it twice by accident).
@@ -76,7 +78,9 @@ export default function SendSheet({
     {
       mode: "reminder",
       title: "Remind guests who haven't replied",
-      detail: "Only guests who have their invitation. From Après-midi, at most one reminder a day each.",
+      detail: `Only guests who have their invitation. At most one reminder a day each.${
+        remindedTodayCount > 0 ? ` · ${remindedTodayCount} reminded today` : ""
+      }`,
       count: remindable.length,
       icon: BellRinging,
     },
@@ -113,7 +117,7 @@ export default function SendSheet({
       onGuided(pool, chosen.mode === "reminder" ? "reminder" : "invite");
       return;
     }
-    if (chosen.mode === "reminder") sender.remind();
+    if (chosen.mode === "reminder") sender.remind(undefined, false, remindable.length);
     else sender.send(chosen.mode === "selected" ? selectedIds : notSent.map((g) => g.id));
     onClose();
   }
@@ -127,7 +131,7 @@ export default function SendSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="Send invitations"
+      title={chosen.mode === "reminder" ? "Send reminders" : "Send invitations"}
       description="Choose who gets what, and whose WhatsApp it comes from."
       footer={
         <>
@@ -141,7 +145,7 @@ export default function SendSheet({
             {chosen.count === 0
               ? "Nobody to send to"
               : via === "self"
-                ? `Start with ${first ?? "the first guest"} · ${chosen.count}`
+                ? `Send ${chosen.count} from my WhatsApp`
                 : `Send ${chosen.count} ${noun}${chosen.count === 1 ? "" : "s"}`}
           </Button>
         </>
@@ -278,36 +282,47 @@ export default function SendSheet({
             </a>
           )}
         </div>
+        {chosen.count > 0 && (
+          <p className="mt-3 rounded-2xl bg-[var(--cream)] px-3.5 py-2.5 text-[13px] leading-snug text-[var(--ink)]/75">
+            {via === "self"
+              ? "Each guest is marked “Sent by you” when you open their chat. If you didn't send one, you can undo it as you go."
+              : `Messages go out one by one, about ${Math.max(1, Math.ceil((chosen.count * 1.2) / 60))} min in all. You can stop the ones not sent yet; sent ones can't be taken back.`}
+          </p>
+        )}
       </div>
     </Sheet>
   );
 }
 
-// Asked once, before an invitation's first send.
+// Asked once, before the first message from the Après-midi number (an
+// invitation, or a reminder when the host sent every invitation themselves).
 export function ConsentSheet({ sender }: { sender: Sender }) {
   const [checked, setChecked] = useState(false);
-  const ids = sender.consentFor;
+  const req = sender.consentFor;
+  const reminder = req?.kind === "reminder";
+  const n = req?.count ?? 0;
+  const what = reminder ? "reminder" : "invitation";
   return (
     <Sheet
-      open={ids !== null}
+      open={req !== null}
       onClose={sender.cancelConsent}
-      title="Before your first invitations go out"
+      title={reminder ? "Before your first reminders go out" : "Before your first invitations go out"}
       footer={
         <>
           <Button onClick={sender.cancelConsent}>Cancel</Button>
-          <Button variant="primary" disabled={!checked || sender.pending} onClick={() => ids && sender.send(ids, true)}>
-            Send {ids?.length ?? 0} invitation{ids?.length === 1 ? "" : "s"}
+          <Button variant="primary" disabled={!checked || sender.pending} onClick={sender.confirmConsent}>
+            {n > 0 ? `Send ${n} ${what}${n === 1 ? "" : "s"}` : `Send ${what}s`}
           </Button>
         </>
       }
     >
       <p className="text-[14px] leading-relaxed text-[var(--ink)]/70">
-        Invitations are sent from the Après-midi WhatsApp number in your name. WhatsApp only allows messages to people who
-        expect them, so please only add guests who know you and are expecting your invitation.
+        {reminder ? "Reminders are" : "Invitations are"} sent from the Après-midi WhatsApp number in your name. WhatsApp only
+        allows messages to people who expect them, so please only send to guests who know you and expect your invitation.
       </p>
       <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-[var(--line)] p-4">
         <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
-        <span className="text-[14px] font-medium">These guests know me and expect this invitation.</span>
+        <span className="text-[14px] font-medium">These guests know me and expect {reminder ? "my invitation" : "this invitation"}.</span>
       </label>
     </Sheet>
   );

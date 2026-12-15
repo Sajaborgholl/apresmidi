@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { COUNTRY_CODES, dialCodeForCountry } from "@/lib/countryCodes";
-import { MAX_SEATS_PER_GUEST, checkGuest } from "@/lib/guestRules";
+import { COUNTRY_CODES, countryForPhone, dialCodeForCountry } from "@/lib/countryCodes";
+import { MAX_SEATS_PER_GUEST, checkGuest, formatPhone } from "@/lib/guestRules";
 import { MAX_LENGTH } from "@/lib/validation";
 import { withCountryCode } from "../_lib/guestImport";
 import { Button } from "./ui";
@@ -32,12 +32,20 @@ export default function GuestForm({
   onSubmit: (guest: GuestFields) => Promise<string | null>;
   onCancel?: () => void;
 }) {
-  // Editing shows the stored number as it is (+ and country code); adding
-  // starts with the country picker so hosts can type local numbers.
-  const [country, setCountry] = useState(initial ? "" : DEFAULT_COUNTRY);
+  // The country picker is there when editing too, set to the stored
+  // number's country, with the rest of the number shown as hosts type it
+  // ("70 123 456"), so a local number typed in is read the same way as when
+  // adding a guest.
+  const storedCountry = initial?.phone ? countryForPhone(initial.phone) : undefined;
+  const [country, setCountry] = useState(storedCountry ?? DEFAULT_COUNTRY);
   const [name, setName] = useState(initial?.name ?? "");
   const phoneOptional = Boolean(initial) && !initial?.phone;
-  const [phone, setPhone] = useState(initial?.phone ? `+${initial.phone}` : "");
+  const [phone, setPhone] = useState(() => {
+    if (!initial?.phone) return "";
+    const shown = formatPhone(initial.phone);
+    // "+961 70 123 456" → "70 123 456" (the picker has the +961).
+    return storedCountry ? shown.replace(/^\+\d+\s/, "") : shown;
+  });
   const [seats, setSeats] = useState(initial?.seats ?? 1);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -79,34 +87,32 @@ export default function GuestForm({
       <div className={label}>
         <span id="guest-phone-label">WhatsApp number</span>
         <div className="flex gap-2">
-          {!initial && (
-            <select
-              value={country}
-              onChange={(e) => setCountry(e.target.value)}
-              className={`${fieldClass.replace("w-full", "w-[7.5rem]")} shrink-0 truncate`}
-              aria-label="Country code"
-            >
-              {COUNTRY_CODES.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.dial} {c.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            value={country}
+            onChange={(e) => setCountry(e.target.value)}
+            className={`${fieldClass.replace("w-full", "w-[7.5rem]")} shrink-0 truncate`}
+            aria-label="Country code"
+          >
+            {COUNTRY_CODES.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.dial} {c.name}
+              </option>
+            ))}
+          </select>
           <input
             className={fieldClass}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             maxLength={MAX_LENGTH.phone}
             inputMode="tel"
-            placeholder={initial ? "+961 70 123 456" : "70 123 456"}
+            placeholder="70 123 456"
             aria-labelledby="guest-phone-label"
             required={!phoneOptional}
           />
         </div>
         <span className="font-normal text-[var(--ink)]/65">
           {phoneOptional
-            ? "Optional: they replied through your shared link. Add their number (with the country code) to send them WhatsApp messages."
+            ? "Optional: they replied through your shared link. Add their number to send them WhatsApp messages."
             : "Their invitation is sent to this number."}
         </span>
       </div>

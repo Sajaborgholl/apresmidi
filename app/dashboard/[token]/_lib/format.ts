@@ -31,6 +31,17 @@ export type DashboardRsvp = {
   guest_count: number | null;
   message: string | null;
   created_at: string;
+  // Written down by the host (the guest answered by phone or in person):
+  // the note is the host's, not the guest's.
+  recorded_by_host?: boolean;
+};
+
+// One WhatsApp message sent from the Après-midi number, as the dashboard
+// shows it.
+export type WhatsappMessage = {
+  status: "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "cancelled";
+  error: string | null;
+  at: string;
 };
 
 // One guest on the host's list, with their personal-link token (the dashboard
@@ -52,13 +63,12 @@ export type DashboardGuest = {
   // When the host sent them their link themselves (their own WhatsApp, the
   // share menu, a copied link). Null: not sent that way.
   self_sent_at: string | null;
-  // The latest invitation or reminder sent on WhatsApp, if any.
-  delivery: {
-    kind: "invite" | "reminder";
-    status: "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "cancelled";
-    error: string | null;
-    at: string;
-  } | null;
+  // The invitation sent from the Après-midi number, if any: the latest
+  // attempt to the guest's current number. Reminders never change it, so a
+  // failed reminder can't make an invited guest look "not invited".
+  delivery: WhatsappMessage | null;
+  // The latest reminder sent the same way, if any (not stopped ones).
+  reminder: WhatsappMessage | null;
   reply: {
     attending: boolean;
     guest_count: number;
@@ -118,12 +128,27 @@ export function notYetInvited(g: DashboardGuest) {
   return state === "not_sent" || state === "failed";
 }
 
-// Guests a reminder can go to: they have their invitation (sent by the
-// Après-midi number or by the host) and haven't replied. (sendReminders also
-// skips anyone reminded in the last day.)
-export function canRemind(g: DashboardGuest) {
+// At most one reminder a day per guest (sendActions.ts, REMINDER_GAP_MS).
+export const REMINDER_GAP_MS = 24 * 60 * 60 * 1000;
+
+// A reminder went out (or is going out) to them in the last day, so another
+// can't be sent yet. A failed one doesn't count: they never got it.
+export function remindedToday(g: DashboardGuest) {
+  const r = g.reminder;
+  return Boolean(r && r.status !== "failed" && r.status !== "cancelled" && Date.now() - new Date(r.at).getTime() < REMINDER_GAP_MS);
+}
+
+// Guests who have their invitation (sent by the Après-midi number or by the
+// host) and haven't replied: the ones reminders are for.
+export function awaitingReply(g: DashboardGuest) {
   const state = inviteState(g);
   return !g.reply && Boolean(g.phone) && (state === "sent_app" || state === "sent_self");
+}
+
+// Guests a reminder can go to right now: awaiting their reply, and not
+// already reminded today (sendReminders applies the same rule).
+export function canRemind(g: DashboardGuest) {
+  return awaitingReply(g) && !remindedToday(g);
 }
 
 export function summarizeGuests(guests: DashboardGuest[]) {

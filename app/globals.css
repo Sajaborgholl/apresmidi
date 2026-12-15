@@ -92,11 +92,46 @@
 @keyframes dash-rise {
   from { opacity: 0; transform: translateY(12px); }
 }
+/* A tapped dashboard tab whose page is still loading: a thin moving bar
+   along its bottom edge (Sidebar.tsx). Waits a beat, so fast loads show
+   nothing. */
+.dash-pending {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--blue-dark), transparent);
+  background-size: 200% 100%;
+  opacity: 0;
+  animation: dash-pending-in 0s linear 0.12s forwards, dash-pending 1s linear infinite;
+}
+@keyframes dash-pending-in {
+  to { opacity: 1; }
+}
+@keyframes dash-pending {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+/* The loading placeholder shown in a tab while its data arrives. */
+.dash-skeleton {
+  background: rgba(44, 37, 29, 0.06);
+  border-radius: 16px;
+  animation: dash-skeleton 1.4s ease-in-out infinite;
+}
+@keyframes dash-skeleton {
+  50% { opacity: 0.55; }
+}
 @media (prefers-reduced-motion: reduce) {
   .dash-sheet[open],
   .dash-pop,
-  .dash-rise {
+  .dash-rise,
+  .dash-skeleton {
     animation: none;
+  }
+  .dash-pending {
+    animation: dash-pending-in 0s linear 0.12s forwards;
   }
 }
 

@@ -163,8 +163,10 @@ export type MenuItem =
   | { label: string; icon?: ReactNode; href: string; danger?: boolean; onSelect?: undefined };
 
 // A "⋯" button with a small list of actions. Arrow keys move between items,
-// Esc or a click elsewhere closes it.
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+// Esc or a click elsewhere closes it. `up`: opens above the button (for a
+// bar pinned to the bottom of the screen). `triggerClassName`: the "⋯"
+// button's look, in place of the default (e.g. on a dark bar).
+export function Menu({ label, items, up = false, triggerClassName }: { label: string; items: MenuItem[]; up?: boolean; triggerClassName?: string }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -202,15 +204,21 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
 
   return (
     <div ref={wrap} className="relative" onKeyDown={onKey}>
-      <IconButton label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <DotsThree size={20} weight="bold" />
-      </IconButton>
+      {triggerClassName ? (
+        <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={triggerClassName}>
+          <DotsThree size={20} weight="bold" />
+        </button>
+      ) : (
+        <IconButton label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <DotsThree size={20} weight="bold" />
+        </IconButton>
+      )}
       {open && (
         <div
           ref={list}
           role="menu"
           aria-label={label}
-          className="dash-pop absolute right-0 top-full z-30 mt-1 w-52 rounded-2xl border border-[var(--line)] bg-white p-1.5 shadow-[0_12px_40px_rgba(28,24,19,0.14)]"
+          className={`dash-pop absolute right-0 z-30 w-52 rounded-2xl ${up ? "bottom-full mb-2" : "top-full mt-1"} border border-[var(--line)] bg-white p-1.5 shadow-[0_12px_40px_rgba(28,24,19,0.14)]`}
         >
           {items.map((it) =>
             it.href !== undefined ? (

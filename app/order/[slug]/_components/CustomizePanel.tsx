@@ -146,6 +146,45 @@ export default function CustomizePanel({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, isPending]);
 
+  // The phone's back gesture (or the browser's Back button) leaves without
+  // unloading the page, so beforeunload never fires. While there are unsaved
+  // changes, an extra history entry for this same page catches it: going
+  // back lands on this page again, and the host is asked first.
+  const saving = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!dirty || isPending) return;
+    saving.current = false;
+    window.history.pushState(window.history.state, "");
+    let left = false;
+    const onBack = () => {
+      if (window.confirm("Leave without saving? Your changes will be lost.")) {
+        left = true;
+        window.removeEventListener("popstate", onBack);
+        window.history.back();
+      } else {
+        window.history.pushState(window.history.state, "");
+      }
+    };
+    window.addEventListener("popstate", onBack);
+    return () => {
+      window.removeEventListener("popstate", onBack);
+      // Changes undone by hand: take the extra entry away again. Not when
+      // leaving the page (a link, or the save moving on to the Invitation
+      // tab), which a step back would undo: checked once React is done.
+      if (left || saving.current) return;
+      setTimeout(() => {
+        if (mounted.current && !saving.current) window.history.back();
+      }, 0);
+    };
+  }, [dirty, isPending]);
+
   function handleValueChange(name: keyof CustomizeValues, value: string) {
     setValues((prev) => ({ ...prev, [name]: value }));
   }
@@ -181,6 +220,7 @@ export default function CustomizePanel({
     const formData = new FormData(e.currentTarget);
     // Editing a live invite from the dashboard: saved straight away.
     if (edit) {
+      saving.current = true;
       startTransition(() => formAction(formData));
       return;
     }

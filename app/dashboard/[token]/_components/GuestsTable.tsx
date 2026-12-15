@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
 import type { DashboardRsvp } from "../_lib/format";
-import { downloadCsv, sheetText } from "../_lib/csv";
+import { downloadCsv, sheetDateTime, sheetText } from "../_lib/csv";
 import { Avatar, Button, EmptyState, ReplyBadge } from "./ui";
 import { formatDay } from "@/lib/calendar";
 import { Segmented } from "./ui-client";
@@ -30,13 +30,13 @@ export default function GuestsTable({ rsvps, fileName }: { rsvps: DashboardRsvp[
   function exportCsv() {
     downloadCsv(
       fileName,
-      ["Name", "Status", "Guests", "Message", "Responded"],
+      ["Name", "Reply", "People coming", "Note", "Replied"],
       rsvps.map((r) => [
         sheetText(r.guest_name),
         r.attending ? "Coming" : "Not coming",
         r.attending ? r.guest_count ?? 1 : 0,
         sheetText(r.message ?? ""),
-        new Date(r.created_at).toISOString(),
+        sheetDateTime(r.created_at),
       ])
     );
   }

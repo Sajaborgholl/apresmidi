@@ -108,8 +108,10 @@ export async function importGuests(token: string, rows: Partial<GuestInput>[]): 
 
   const supabaseAdmin = getSupabaseAdmin();
   const { data: existing } = await supabaseAdmin.from("guests").select("phone").eq("invite_id", inviteId);
-  const taken = new Set((existing ?? []).map((g) => g.phone));
-  const room = MAX_GUESTS_PER_INVITE - taken.size;
+  const onList = new Set((existing ?? []).map((g) => g.phone));
+  const taken = new Set(onList);
+  // Every guest counts towards the limit, those with no number too.
+  const room = MAX_GUESTS_PER_INVITE - (existing?.length ?? 0);
 
   const skipped: { line: number; reason: string }[] = [];
   const toAdd: (GuestInput & { invite_id: string; token: string })[] = [];
@@ -117,7 +119,8 @@ export async function importGuests(token: string, rows: Partial<GuestInput>[]): 
     const line = i + 1;
     const checked = checkGuest(raw ?? {});
     if ("error" in checked) return skipped.push({ line, reason: checked.error });
-    if (taken.has(checked.guest.phone)) return skipped.push({ line, reason: "This number is already on your list." });
+    if (onList.has(checked.guest.phone)) return skipped.push({ line, reason: "This number is already on your list." });
+    if (taken.has(checked.guest.phone)) return skipped.push({ line, reason: "This number appears twice in your file." });
     if (toAdd.length >= room) {
       return skipped.push({ line, reason: `Your list is full (${MAX_GUESTS_PER_INVITE} guests).` });
     }

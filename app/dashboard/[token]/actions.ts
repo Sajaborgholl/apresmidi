@@ -6,7 +6,7 @@ import { parseWallClock } from "@/lib/calendar";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rateLimit";
 import { newGuestToken } from "@/lib/guests";
-import { SHARE_MESSAGE_MAX } from "@/lib/shareMessage";
+import { DEFAULT_SHARE_MESSAGE, SHARE_MESSAGE_MAX } from "@/lib/shareMessage";
 import { getTemplateBySlug } from "@/lib/templates/registry";
 import type { FormState } from "@/lib/types";
 import { readInviteFields } from "@/lib/inviteFields";
@@ -160,7 +160,9 @@ export async function setShareMessage(token: string, text: string | null): Promi
   const { data: invite } = await supabaseAdmin.from("invites").select("id, status").eq("dashboard_token", token).maybeSingle();
   if (!invite || invite.status !== "live") return { error: "Please reopen your dashboard link." };
 
-  const { error } = await supabaseAdmin.from("invites").update({ share_message: value || null }).eq("id", invite.id);
+  // The suggested text itself isn't stored, so it keeps up with any change.
+  const stored = value && value !== DEFAULT_SHARE_MESSAGE ? value : null;
+  const { error } = await supabaseAdmin.from("invites").update({ share_message: stored }).eq("id", invite.id);
   if (error) {
     console.error("setShareMessage: failed", error);
     return { error: "Couldn't save your message — please try again." };

@@ -7,12 +7,24 @@ export default async function DashboardMessagesPage({ params }: { params: Promis
   const { token } = await params;
   const invite = await getDashboardInvite(token);
   const messages = (await getDashboardRsvps(invite.id)).filter((r) => r.message);
+  // Notes the host wrote down while recording a reply aren't from guests.
+  const fromGuests = messages.filter((r) => !r.recorded_by_host).length;
+  const yours = messages.length - fromGuests;
 
   return (
     <>
       <PageHeader
         title="Messages"
-        subtitle={messages.length > 0 ? `${messages.length} note${messages.length === 1 ? "" : "s"} from your guests` : "Notes your guests add to their reply"}
+        subtitle={
+          messages.length > 0
+            ? [
+                fromGuests > 0 ? `${fromGuests} note${fromGuests === 1 ? "" : "s"} from your guests` : "",
+                yours > 0 ? `${yours} of your own` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "Notes your guests add to their reply"
+        }
       />
 
       {messages.length === 0 ? (

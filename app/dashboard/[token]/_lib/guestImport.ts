@@ -2,21 +2,26 @@
 // guest rows for the import preview. Browser-only helpers; the server checks
 // every row again (lib/guestRules.ts) when they're added.
 
+import { toLatinDigits } from "@/lib/guestRules";
+
 export type ImportRow = { name: string; phone: string; seats: string };
 
-// Numbers typed without a country code get the host's chosen one: "+961…" and
-// "00961…" are kept, a leading 0 (local format) is replaced by the code, and
-// short local numbers get the code in front. Longer numbers without + are
-// assumed to already start with a country code.
+// Numbers typed without a country code get the host's chosen one. Kept as
+// they are: "+961…", "00961…", and numbers that already start with the
+// chosen code. A leading 0 (local format) is replaced by the code, and other
+// numbers of up to 10 digits get it in front (a UAE "50 123 4567" with the
+// UAE chosen is +971 50 123 4567). Longer ones are taken to start with
+// their own country code already. Arabic and Persian digits count too.
 export function withCountryCode(raw: string, dial: string): string {
-  const text = String(raw ?? "").trim();
+  const text = toLatinDigits(String(raw ?? "")).trim();
   if (!text) return "";
   if (text.startsWith("+") || text.startsWith("00")) return text;
   const digits = text.replace(/\D/g, "");
   const code = dial.replace(/\D/g, "");
   if (!code) return digits;
   if (digits.startsWith("0")) return code + digits.replace(/^0+/, "");
-  if (digits.length <= 8) return code + digits;
+  if (digits.startsWith(code) && digits.length >= code.length + 7) return digits;
+  if (digits.length <= 10) return code + digits;
   return digits;
 }
 
@@ -199,7 +204,19 @@ export async function readGuestFile(file: File, dial: string): Promise<ImportRow
     const sheet = await readSheet(file);
     return rowsToGuests(sheet as unknown[][], dial);
   }
-  return rowsToGuests(parseCsv(await file.text()), dial);
+  return rowsToGuests(parseCsv(await csvFileText(file)), dial);
+}
+
+// A CSV's text. Excel on Windows set to Arabic saves CSV in its old Arabic
+// codepage (Windows-1256), not UTF-8: read as UTF-8, its names would come
+// out as "���". So UTF-8 is tried strictly first, and Windows-1256 after.
+async function csvFileText(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1256").decode(bytes);
+  }
 }
 
 // The browser's contact picker (Android Chrome); absent elsewhere.

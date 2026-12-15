@@ -64,9 +64,17 @@ export default async function DashboardInvitationPage({
         }
         actions={
           <>
-            <Button href={`/i/${invite.slug}`} external icon={<ArrowSquareOut size={15} />}>
-              View invitation
-            </Button>
+            {/* What a guest gets: the shared link (whose replies are real), or a
+                personal invitation with a sample name (nothing saves). */}
+            {mode === "shared" && code ? (
+              <Button href={`/i/${invite.slug}/r/${code}?host=1`} external icon={<ArrowSquareOut size={15} />}>
+                Open your invitation link
+              </Button>
+            ) : (
+              <Button href={`/i/${invite.slug}?sample=1`} external icon={<ArrowSquareOut size={15} />}>
+                Preview a guest&apos;s invitation
+              </Button>
+            )}
             <Button href={`/dashboard/${token}/edit?from=invitation`} variant="primary" icon={<PencilSimple size={15} />}>
               Edit invitation
             </Button>
@@ -135,7 +143,7 @@ export default async function DashboardInvitationPage({
               token={token}
               replyBy={invite.reply_by}
               maxDate={eventDay}
-              closedText={invite.reply_by && replyDeadlinePassed(invite.reply_by) ? `Replies closed on ${formatReplyBy(invite.reply_by)}.` : null}
+              closedText={invite.reply_by && replyDeadlinePassed(invite.reply_by) ? `Replies closed on ${formatReplyBy(invite.reply_by)}. Choose a later date, or remove the deadline, to let guests reply again.` : null}
             />
           </div>
 
@@ -185,11 +193,14 @@ export default async function DashboardInvitationPage({
               </div>
             </div>
             <CopyLinkButton label="View-only link" url={guestUrl} />
+            {/* Small on purpose: guests can't reply from it, so it's not the
+                main way to invite. */}
             <Button
               href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
               external
-              icon={<WhatsappLogo size={17} weight="fill" className="text-[var(--whatsapp)]" />}
-              className="mt-3 w-full"
+              size="sm"
+              icon={<WhatsappLogo size={15} weight="fill" className="text-[var(--whatsapp)]" />}
+              className="mt-3"
             >
               Share view-only link on WhatsApp
             </Button>
@@ -202,8 +213,8 @@ export default async function DashboardInvitationPage({
               <div className="text-center sm:text-left">
                 <p className="text-[14px] font-semibold">QR code for printed cards</p>
                 <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink)]/65">
-                  Put it on save-the-dates, table cards or a sign at the entrance. Guests who scan it see your invitation;
-                  their replies come through a personal invitation or your shared reply link.
+                  Put it on save-the-dates, table cards or a sign at the entrance. Guests who scan it can see your
+                  invitation, but can&apos;t reply from it.
                 </p>
                 <Button href={qrPng} download={`${invite.slug}-qr.png`} size="sm" icon={<DownloadSimple size={14} />} className="mt-3">
                   Download PNG

@@ -45,7 +45,7 @@ export default async function DashboardPanelLayout({
         templateName={invite.template?.name ?? null}
         eventDate={invite.event_date}
         guestCount={guests.length}
-        messageCount={rsvps.filter((r) => r.message).length}
+        messageCount={rsvps.filter((r) => r.message && !r.recorded_by_host).length}
       />
       {/* Bottom padding on phones clears the fixed tab bar. */}
       <main className="min-w-0 flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-6 sm:px-6 md:px-10 lg:py-10">

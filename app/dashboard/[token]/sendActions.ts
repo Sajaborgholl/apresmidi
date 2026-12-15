@@ -8,6 +8,7 @@ import { processQueue } from "@/lib/whatsappQueue";
 import { invitationTemplate, reminderTemplate, type FilledTemplate } from "@/lib/whatsappTemplates";
 import { MAX_GUESTS_PER_INVITE } from "@/lib/guestRules";
 import { eventDayPassed, formatReplyBy, replyDeadlinePassed } from "@/lib/calendar";
+import { REMINDER_GAP_MS } from "./_lib/format";
 
 // Sending guests their invitations (and reminders) on WhatsApp from the
 // Après-midi number, as Meta-approved templates through Kapso. Messages are
@@ -15,9 +16,13 @@ import { eventDayPassed, formatReplyBy, replyDeadlinePassed } from "@/lib/calend
 // dashboard_token, like every dashboard action.
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-const REMINDER_GAP_MS = 24 * 60 * 60 * 1000;
 
-export type SendResult = { error: string } | { needsConsent: true } | { ok: true; queued: number; skipped: number };
+// `onTheWay`: guests skipped because a message to them is already queued.
+// `remindedToday`: guests skipped because they were reminded in the last day.
+export type SendResult =
+  | { error: string }
+  | { needsConsent: true }
+  | { ok: true; queued: number; onTheWay: number; remindedToday: number };
 
 type InviteRow = {
   id: string;
@@ -148,20 +153,26 @@ export async function sendInvitations(token: string, guestIds: string[], consent
     kickWorker();
   }
   revalidatePath(`/dashboard/${token}/guests`);
-  return { ok: true, queued: rows.length, skipped: ids.length - rows.length };
+  return { ok: true, queued: rows.length, onTheWay: (guests ?? []).filter((g) => pending.has(g.id)).length, remindedToday: 0 };
 }
 
 // A gentle reminder to guests who got their invitation but haven't replied,
-// at most once a day per guest. Without ids: everyone who qualifies.
-export async function sendReminders(token: string, guestIds?: string[]): Promise<SendResult> {
+// at most once a day per guest. Without ids: everyone who qualifies. Like
+// invitations, the first message from the Après-midi number needs the host's
+// confirmation that their guests expect it (a host who sent every invitation
+// themselves hasn't given it yet).
+export async function sendReminders(token: string, guestIds?: string[], consent = false): Promise<SendResult> {
   const invite = await liveInvite(token);
   if (!invite) return { error: NOT_AVAILABLE };
   const closedReason = sendingClosed(invite);
   if (closedReason) return { error: closedReason };
-  if (!invite.send_consent_at) return { needsConsent: true };
+  if (!invite.send_consent_at && !consent) return { needsConsent: true };
   if (!(await rateLimit("dash-send", token, 30, 10 * 60))) return { error: TOO_FAST };
 
   const supabaseAdmin = getSupabaseAdmin();
+  if (!invite.send_consent_at) {
+    await supabaseAdmin.from("invites").update({ send_consent_at: new Date().toISOString() }).eq("id", invite.id);
+  }
   let query = supabaseAdmin
     .from("guests")
     .select("id, name, phone, seats, token, self_sent_at, first_opened_at")
@@ -191,13 +202,18 @@ export async function sendReminders(token: string, guestIds?: string[]): Promise
   for (const m of messages ?? []) {
     const id = m.guest_id as string;
     if (m.kind === "invite" && ["sent", "delivered", "read"].includes(m.status) && m.to_phone === phoneOf.get(id)) invited.add(id);
-    if (m.kind === "reminder" && now - new Date(m.created_at).getTime() < REMINDER_GAP_MS) remindedRecently.add(id);
+    // A failed or stopped reminder never reached them, so it doesn't count.
+    if (m.kind === "reminder" && !["failed", "cancelled"].includes(m.status) && now - new Date(m.created_at).getTime() < REMINDER_GAP_MS) {
+      remindedRecently.add(id);
+    }
     if (m.status === "queued" || m.status === "sending") pending.add(id);
   }
 
-  const targets = (guests ?? []).filter(
-    (g) => invited.has(g.id) && !replied.has(g.id) && !remindedRecently.has(g.id) && !pending.has(g.id)
-  );
+  // Who reminders are for: invited, and no reply yet. Of those, anyone
+  // reminded today or with a message already on its way is skipped (and
+  // counted, so the host is told why); everyone else is reminded.
+  const awaiting = (guests ?? []).filter((g) => invited.has(g.id) && !replied.has(g.id));
+  const targets = awaiting.filter((g) => !remindedRecently.has(g.id) && !pending.has(g.id));
   const rows = targets.map((g) => ({
     invite_id: invite.id,
     guest_id: g.id,
@@ -221,7 +237,12 @@ export async function sendReminders(token: string, guestIds?: string[]): Promise
     kickWorker();
   }
   revalidatePath(`/dashboard/${token}/guests`);
-  return { ok: true, queued: rows.length, skipped: (guests?.length ?? 0) - rows.length };
+  return {
+    ok: true,
+    queued: rows.length,
+    remindedToday: awaiting.filter((g) => remindedRecently.has(g.id)).length,
+    onTheWay: awaiting.filter((g) => !remindedRecently.has(g.id) && pending.has(g.id)).length,
+  };
 }
 
 // Stops messages that haven't gone out yet (already-sent ones can't be recalled).

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarCheck } from "@phosphor-icons/react";
+import { formatReplyBy } from "@/lib/calendar";
 import { setReplyDeadline } from "../actions";
 import { Button, Card } from "./ui";
 
@@ -25,7 +26,8 @@ export default function ReplyDeadlineCard({
 }) {
   const [value, setValue] = useState(replyBy ?? "");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  // What the last save did, in words ("" until then).
+  const [saved, setSaved] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
@@ -35,12 +37,17 @@ export default function ReplyDeadlineCard({
 
   function save(date: string | null) {
     setError("");
-    setSaved(false);
+    setSaved("");
     startTransition(async () => {
-      const r = await setReplyDeadline(token, date);
-      if ("error" in r) return setError(r.error);
+      try {
+        const r = await setReplyDeadline(token, date);
+        if ("error" in r) return setError(r.error);
+      } catch {
+        // Offline, or the request didn't get through: nothing was saved.
+        return setError("Couldn't save. Check your connection and try again.");
+      }
       if (!date) setValue("");
-      setSaved(true);
+      setSaved(date ? "Saved." : "Deadline removed. Guests can reply until your event day.");
       router.refresh();
     });
   }
@@ -51,10 +58,13 @@ export default function ReplyDeadlineCard({
       description="Optional. Guests see “Please reply by …”, and replies close after that day."
     >
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative">
-          <span className="sr-only">Reply by</span>
+        <label htmlFor="reply-by" className="w-full text-[13px] font-semibold text-[var(--ink)]/65">
+          Reply by
+        </label>
+        <span className="relative">
           <CalendarCheck size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
           <input
+            id="reply-by"
             type="date"
             value={value}
             min={today}
@@ -63,11 +73,11 @@ export default function ReplyDeadlineCard({
             max={maxDate ?? undefined}
             onChange={(e) => {
               setValue(e.target.value);
-              setSaved(false);
+              setSaved("");
             }}
             className="rounded-full border border-black/[0.12] bg-white py-2 pl-9 pr-3.5 text-[14px] outline-none transition focus:border-[var(--blue-dark)]"
           />
-        </label>
+        </span>
         <Button size="sm" variant="primary" disabled={pending || !value || value === replyBy} onClick={() => save(value)}>
           {pending ? "Saving…" : "Save"}
         </Button>
@@ -77,13 +87,29 @@ export default function ReplyDeadlineCard({
           </Button>
         )}
       </div>
+      {/* The saved deadline in words, as guests read it: the date field alone
+          shows it in the browser's own format (03/05/2027 reads as 3 May to
+          some and 5 March to others). */}
+      {!closedText && (
+        <p className="mt-3 text-[13px] text-[var(--ink)]/75">
+          {replyBy ? (
+            <>
+              Guests see: <span className="font-semibold text-[var(--ink)]">Please reply by {formatReplyBy(replyBy)}.</span>
+            </>
+          ) : (
+            "No deadline: guests can reply until your event day."
+          )}
+        </p>
+      )}
       {closedText && <p className="mt-3 text-[13px] font-medium text-[var(--danger)]">{closedText}</p>}
       {error && (
         <p role="alert" className="mt-3 text-[13px] font-medium text-[var(--danger)]">
           {error}
         </p>
       )}
-      {saved && !error && <p className="mt-3 text-[13px] font-medium text-[var(--coming)]">Saved.</p>}
+      <p role="status" className="text-[13px] font-medium text-[var(--coming)]">
+        {error ? "" : saved}
+      </p>
     </Card>
   );
 }
