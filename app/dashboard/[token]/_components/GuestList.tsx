@@ -25,7 +25,7 @@ import {
 } from "@phosphor-icons/react";
 import { formatPhone } from "@/lib/guestRules";
 import { deleteGuest, deleteGuests, markSelfSent, updateGuest } from "../guestActions";
-import { canRemind, inviteState, notYetInvited, relativeTime, type DashboardGuest, type SendingState } from "../_lib/format";
+import { canRemind, duplicateGuestIds, inviteState, notYetInvited, relativeTime, type DashboardGuest, type SendingState } from "../_lib/format";
 import { downloadCsv, sheetText } from "../_lib/csv";
 import AddGuestsSheet from "./AddGuestsSheet";
 import GuestForm from "./GuestForm";
@@ -39,6 +39,11 @@ import { useSender } from "./useSender";
 
 type Filter = "all" | "notsent" | "waiting" | "coming" | "declined";
 type Sort = "added" | "name" | "reply";
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "added", label: "Order added" },
+  { value: "name", label: "Name A–Z" },
+  { value: "reply", label: "Latest reply" },
+];
 
 // Why a WhatsApp message didn't arrive, in words a host can act on. Meta's
 // raw reason is kept in the badge's tooltip; these cover the usual codes.
@@ -53,15 +58,21 @@ export type OpenSheet = "add" | SendMode | null;
 // WhatsApp's own ticks, so it never looks like the (filled) reply badge.
 function DeliveryBadge({ guest }: { guest: DashboardGuest }) {
   const d = guest.delivery;
-  // The host sent it themselves, or the guest opened it however it reached them.
-  if (inviteState(guest) === "sent_self") {
-    return guest.self_sent_at ? (
-      <Badge tone="outline" icon={<PaperPlaneTilt size={12} weight="bold" />}>
-        Sent by you
-      </Badge>
-    ) : (
+  const state = inviteState(guest);
+  // Opening the invitation is what matters most, however it reached them
+  // (WhatsApp's own ticks stay in the guest's panel).
+  if (guest.first_opened_at && (state === "sent_app" || state === "sent_self")) {
+    return (
       <Badge tone="outline" icon={<Eye size={12} weight="bold" />}>
         Opened
+      </Badge>
+    );
+  }
+  // The host sent it themselves.
+  if (state === "sent_self") {
+    return (
+      <Badge tone="outline" icon={<PaperPlaneTilt size={12} weight="bold" />}>
+        Sent by you
       </Badge>
     );
   }
@@ -103,6 +114,40 @@ function DeliveryBadge({ guest }: { guest: DashboardGuest }) {
   }
 }
 
+// A row's checkbox with a finger-sized (44px) area around it to tap; it
+// looks the same.
+function TapCheckbox({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
+  return (
+    <label className="-m-3 flex shrink-0 cursor-pointer items-center justify-center p-3">
+      <input type="checkbox" checked={checked} onChange={onChange} className="h-4 w-4 accent-[var(--ink)]" aria-label={label} />
+    </label>
+  );
+}
+
+function DuplicateTag() {
+  return (
+    <Badge tone="waiting" title="Another guest has the same name. If it's the same person, remove one.">
+      Possible duplicate
+    </Badge>
+  );
+}
+
+// "Note": the guest wrote something with their reply. Opens it under the row.
+function NoteChip({ open, onClick, name }: { open: boolean; onClick: () => void; name: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      aria-label={`${open ? "Hide" : "Read"} ${name}'s note`}
+      className="inline-flex items-center gap-1 rounded-full bg-[var(--blue)]/25 px-2 py-[3px] text-[12px] font-semibold leading-none text-[var(--blue-dark)] transition hover:bg-[var(--blue)]/40"
+    >
+      <ChatCircleText size={13} weight="fill" />
+      Note
+    </button>
+  );
+}
+
 // Which filter tab a guest falls under.
 function status(g: DashboardGuest): Filter {
   return g.reply ? (g.reply.attending ? "coming" : "declined") : notYetInvited(g) ? "notsent" : "waiting";
@@ -129,6 +174,7 @@ export default function GuestList({
   shareMessage,
   replyBy,
   closedReason,
+  reopenHref,
 }: {
   token: string;
   guests: DashboardGuest[];
@@ -147,6 +193,9 @@ export default function GuestList({
   replyBy: string | null;
   // Why nothing more can be sent (deadline or event passed), or null.
   closedReason: string | null;
+  // Where to move the deadline when it's what closed sending (null after
+  // the event, when nothing reopens it).
+  reopenHref: string | null;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -160,6 +209,8 @@ export default function GuestList({
   // The guest whose reply the host is writing down.
   const [recording, setRecording] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // "Mark as sent" is saving (so a double tap doesn't save twice).
+  const [marking, setMarking] = useState(false);
   const [sort, setSort] = useState<Sort>("added");
   const { toast, show: say, dismiss } = useToast();
   const { confirm, element: confirmElement } = useConfirm();
@@ -176,6 +227,7 @@ export default function GuestList({
     if (initialSheet) window.history.replaceState(null, "", window.location.pathname);
   }, [initialSheet]);
 
+  const duplicates = useMemo(() => duplicateGuestIds(guests), [guests]);
   const counts = useMemo(() => {
     const c = { all: guests.length, notsent: 0, waiting: 0, coming: 0, declined: 0 };
     for (const g of guests) c[status(g)]++;
@@ -184,7 +236,8 @@ export default function GuestList({
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const qDigits = q.replace(/\D/g, "");
+    // Local format works too: "03 123 456" finds +961 3 123 456.
+    const qDigits = q.replace(/\D/g, "").replace(/^0+/, "");
     const shown = guests.filter((g) => {
       const matches = !q || g.name.toLowerCase().includes(q) || (qDigits !== "" && Boolean(g.phone?.includes(qDigits)));
       return (filter === "all" || filter === status(g)) && matches;
@@ -219,7 +272,7 @@ export default function GuestList({
   async function remove(g: DashboardGuest) {
     const ok = await confirm({
       title: `Remove ${g.name}?`,
-      text: "Their personal link will stop working, and any message still waiting to go out is stopped.",
+      text: "Their personal link will stop working, and any message still waiting to go out is stopped. Any reply they gave stays under Earlier replies.",
       confirmLabel: "Remove guest",
       danger: true,
     });
@@ -239,7 +292,7 @@ export default function GuestList({
     const ids = [...selected];
     const ok = await confirm({
       title: `Remove ${ids.length} guest${ids.length === 1 ? "" : "s"}?`,
-      text: "Their personal links will stop working, and any messages still waiting to go out are stopped.",
+      text: "Their personal links will stop working, and any messages still waiting to go out are stopped. Any replies they gave stay under Earlier replies.",
       confirmLabel: `Remove ${ids.length}`,
       danger: true,
     });
@@ -272,13 +325,15 @@ export default function GuestList({
 
   const paused = sending.pending > 0 && sending.whatsapp.startsWith("paused");
   const selectedGuests = guests.filter((g) => selected.has(g.id));
+  const remindableCount = useMemo(() => guests.filter(canRemind).length, [guests]);
   const selectedRemindable = selectedGuests.filter(canRemind).length;
 
   // One button per guest, named for what they need next; it opens their
   // Share panel with every way to send. View, edit and remove are in "⋯".
   function rowAction(g: DashboardGuest) {
     const state = inviteState(g);
-    if (state === "sending") return null;
+    // Closed (the banner above says why): the panel stays in "⋯" for copying a link.
+    if (state === "sending" || closedReason) return null;
     const open = () => setSharing(g.id);
     if (notYetInvited(g)) {
       return (
@@ -316,8 +371,10 @@ export default function GuestList({
   // outside the app (by hand, before using the dashboard…).
   async function markSelectedSent() {
     const ids = selectedGuests.filter(notYetInvited).map((g) => g.id);
-    if (ids.length === 0) return say("Those guests already have their invitation.", true);
+    if (ids.length === 0 || marking) return;
+    setMarking(true);
     const r = await markSelfSent(token, ids);
+    setMarking(false);
     if ("error" in r) return say(r.error, true);
     router.refresh();
     setSelected(new Set());
@@ -354,13 +411,41 @@ export default function GuestList({
             <Button onClick={() => setSheet("add")} icon={<Plus size={15} weight="bold" />}>
               Add guests
             </Button>
-            <Button variant="primary" onClick={() => setSheet("invite")} disabled={guests.length === 0} icon={<PaperPlaneTilt size={15} />}>
-              Send invitations
-            </Button>
+            {/* Named for the next step: invitations while anyone is still
+                uninvited, then reminders. */}
+            {counts.notsent === 0 && remindableCount > 0 ? (
+              <Button variant="primary" onClick={() => setSheet("reminder")} disabled={Boolean(closedReason)} icon={<BellRinging size={15} />}>
+                Send reminders
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={() => setSheet("invite")}
+                disabled={guests.length === 0 || Boolean(closedReason)}
+                icon={<PaperPlaneTilt size={15} />}
+              >
+                Send invitations
+              </Button>
+            )}
           </>
         }
       />
       {modeBar}
+
+      {closedReason && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-[var(--waiting-soft)] px-4 py-3 text-[14px] text-[var(--ink)]/80">
+          <WarningCircle size={18} weight="bold" className="shrink-0 text-[var(--waiting)]" />
+          <span className="mr-auto min-w-0 flex-1">
+            <strong className="font-semibold text-[var(--ink)]">{closedReason}</strong> Guests can still open their invitation, but nothing more can
+            be sent.
+          </span>
+          {reopenHref && (
+            <Button size="sm" href={reopenHref}>
+              Change date
+            </Button>
+          )}
+        </div>
+      )}
 
       {sending.pending > 0 && (
         <div
@@ -382,9 +467,12 @@ export default function GuestList({
       )}
 
       <section className="rounded-[20px] border border-[var(--line)] bg-white">
-        {/* ---------- Toolbar ---------- */}
+        {/* ---------- Toolbar ----------
+            Two rows at every width: the filters (wrapping when needed, so
+            all five always show), then search with sort and Export. Stays
+            at the top while a long list scrolls (under the phone's top bar). */}
         {guests.length > 0 && (
-          <div className="flex flex-col gap-3 border-b border-[var(--line)] px-4 py-3.5 sm:px-5 md:flex-row md:items-center">
+          <div className="sticky top-[var(--dash-topbar,0px)] z-20 flex flex-col gap-3 rounded-t-[20px] border-b border-[var(--line)] bg-white px-4 py-3.5 sm:px-5 lg:top-0">
             <Segmented<Filter>
               label="Filter guests"
               value={filter}
@@ -397,9 +485,8 @@ export default function GuestList({
                 { value: "declined", label: "Not coming", count: counts.declined },
               ]}
             />
-            {/* Phones: search on its own row, sort and Export below it. */}
-            <div className="flex flex-wrap items-center gap-1.5 md:ml-auto md:flex-nowrap">
-              <label className="relative w-full md:w-56">
+            <div className="flex items-center gap-1.5">
+              <label className="relative min-w-0 flex-1 md:max-w-sm">
                 <MagnifyingGlass size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 opacity-40" />
                 <input
                   type="search"
@@ -410,40 +497,46 @@ export default function GuestList({
                   className="w-full rounded-full border border-black/[0.12] bg-white py-2 pl-9 pr-3.5 text-[14px] outline-none transition focus:border-[var(--blue-dark)]"
                 />
               </label>
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as Sort)}
-                aria-label="Sort guests"
-                className="rounded-full border border-black/[0.12] bg-white py-2 pl-3 pr-2 text-[13px] font-medium outline-none transition focus:border-[var(--blue-dark)]"
-              >
-                <option value="added">Order added</option>
-                <option value="name">Name A–Z</option>
-                <option value="reply">Latest reply</option>
-              </select>
-              <Button size="sm" onClick={() => exportCsv()} icon={<DownloadSimple size={14} />}>
-                Export
-              </Button>
+              {/* Larger screens: sort and Export side by side. */}
+              <div className="ml-auto hidden items-center gap-1.5 md:flex">
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as Sort)}
+                  aria-label="Sort guests"
+                  className="rounded-full border border-black/[0.12] bg-white py-2 pl-3 pr-2 text-[13px] font-medium outline-none transition focus:border-[var(--blue-dark)]"
+                >
+                  {SORTS.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <Button size="sm" onClick={() => exportCsv()} icon={<DownloadSimple size={14} />}>
+                  Export
+                </Button>
+              </div>
+              {/* Phones: both in one small menu, so the list starts higher. */}
+              <div className="md:hidden">
+                <Menu
+                  label="Sort and export"
+                  items={[
+                    ...SORTS.map((s) => ({
+                      label: `Sort: ${s.label}`,
+                      icon: sort === s.value ? <Check size={16} weight="bold" /> : <span className="inline-block w-4" />,
+                      onSelect: () => setSort(s.value),
+                    })),
+                    { label: "Export the list", icon: <DownloadSimple size={16} />, onSelect: () => exportCsv() },
+                  ]}
+                />
+              </div>
             </div>
-            {/* Phones have no column header row, so "select all" lives here. */}
-            {rows.length > 0 && (
-              <label className="flex items-center gap-2.5 text-[13px] font-medium text-[var(--ink)]/70 md:hidden">
-                <input type="checkbox" checked={allShownSelected} onChange={toggleAllShown} className="h-4 w-4 accent-[var(--ink)]" />
-                {filter !== "all" || query ? `Select all shown (${rows.length})` : `Select all (${rows.length})`}
-              </label>
-            )}
           </div>
         )}
 
         {/* ---------- Column titles (desktop) ---------- */}
         {rows.length > 0 && (
           <div className="hidden grid-cols-[20px_minmax(0,1.8fr)_56px_minmax(0,1fr)_minmax(0,1fr)_132px] items-center gap-4 border-b border-[var(--line)] px-5 py-2.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--ink)]/65 md:grid">
-            <input
-              type="checkbox"
-              checked={allShownSelected}
-              onChange={toggleAllShown}
-              className="h-4 w-4 accent-[var(--ink)]"
-              aria-label={filter !== "all" || query ? "Select all shown" : "Select all"}
-            />
+            <TapCheckbox checked={allShownSelected} onChange={toggleAllShown} label={filter !== "all" || query ? "Select all shown" : "Select all"} />
             <span>Guest</span>
             <span className="text-center">Seats</span>
             <span>Invitation</span>
@@ -478,13 +571,7 @@ export default function GuestList({
               return (
                 <li key={g.id} className={`px-4 py-3 transition sm:px-5 ${selected.has(g.id) ? "bg-[var(--blue)]/[0.12]" : "hover:bg-black/[0.025]"}`}>
                   <div className="flex items-center gap-3 md:grid md:grid-cols-[20px_minmax(0,1.8fr)_56px_minmax(0,1fr)_minmax(0,1fr)_132px] md:gap-4">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(g.id)}
-                      onChange={() => toggle(g.id)}
-                      className="h-4 w-4 shrink-0 accent-[var(--ink)]"
-                      aria-label={`Select ${g.name}`}
-                    />
+                    <TapCheckbox checked={selected.has(g.id)} onChange={() => toggle(g.id)} label={`Select ${g.name}`} />
 
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <Avatar name={g.name} muted={declined} />
@@ -501,14 +588,20 @@ export default function GuestList({
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
                           <DeliveryBadge guest={g} />
                           {status(g) !== "notsent" && <ReplyBadge reply={g.reply} />}
-                          {note && (
-                            <button type="button" onClick={() => setOpenNote(openNote === g.id ? null : g.id)} aria-label={`Read ${g.name}'s note`} className="text-[var(--blue-dark)]">
-                              <ChatCircleText size={16} weight="fill" />
-                            </button>
-                          )}
+                          {/* Phones: here, so the name keeps its room. */}
+                          {duplicates.has(g.id) && <DuplicateTag />}
+                          {note && <NoteChip open={openNote === g.id} onClick={() => setOpenNote(openNote === g.id ? null : g.id)} name={g.name} />}
                         </div>
-                        {failed && (
+                        {/* Larger screens: under the number, so the name keeps its room. */}
+                        {duplicates.has(g.id) && (
+                          <span className="mt-1 hidden md:flex">
+                            <DuplicateTag />
+                          </span>
+                        )}
+                        {failed ? (
                           <p className="mt-1 text-[12px] leading-snug text-[var(--danger)] md:hidden">{deliveryHint(g.delivery?.error ?? null)}</p>
+                        ) : (
+                          <p className="mt-1 truncate text-[12px] text-[var(--ink)]/65 md:hidden">{activityLine(g)}</p>
                         )}
                       </div>
                     </div>
@@ -524,21 +617,10 @@ export default function GuestList({
                       )}
                     </div>
 
-                    <div className="hidden min-w-0 items-center gap-1.5 md:flex">
+                    <div className="hidden min-w-0 flex-wrap items-center gap-1.5 md:flex">
                       {/* Nothing to wait for until their invitation is out. */}
                       {status(g) === "notsent" ? <span className="text-[13px] text-[var(--ink)]/30">—</span> : <ReplyBadge reply={g.reply} />}
-                      {note && (
-                        <button
-                          type="button"
-                          onClick={() => setOpenNote(openNote === g.id ? null : g.id)}
-                          aria-expanded={openNote === g.id}
-                          aria-label={`Read ${g.name}'s note`}
-                          title="Read their note"
-                          className="rounded-full p-1 text-[var(--blue-dark)] transition hover:bg-[var(--blue)]/25"
-                        >
-                          <ChatCircleText size={17} weight="fill" />
-                        </button>
-                      )}
+                      {note && <NoteChip open={openNote === g.id} onClick={() => setOpenNote(openNote === g.id ? null : g.id)} name={g.name} />}
                     </div>
 
                     <div className="flex shrink-0 items-center justify-end gap-1">
@@ -567,26 +649,40 @@ export default function GuestList({
         <div className="fixed inset-x-0 bottom-[calc(80px+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 lg:bottom-6 lg:pl-[264px]">
           <div className="dash-rise flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full bg-[var(--ink)] py-1.5 pl-4 pr-1.5 text-[var(--cream)] shadow-[0_16px_48px_rgba(28,24,19,0.3)]">
             <span className="whitespace-nowrap pr-2 text-[14px] font-semibold tabular-nums">{selected.size} selected</span>
-            <button
-              type="button"
-              onClick={() => setSheet("selected")}
-              disabled={sender.pending}
-              className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--cream)] px-3.5 text-[13px] font-semibold text-[var(--ink)] transition hover:bg-white disabled:opacity-50"
-            >
-              <PaperPlaneTilt size={14} />
-              Send invitation
-            </button>
+            {/* Phones have no column titles, so "select all" lives here. */}
+            {!allShownSelected && (
+              <button
+                type="button"
+                onClick={toggleAllShown}
+                className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] underline underline-offset-2 transition hover:bg-white/10 md:hidden"
+              >
+                Select all {rows.length}
+              </button>
+            )}
+            {/* Only for guests who haven't got theirs: re-sending one is in their own panel. */}
+            {selectedUnsent > 0 && !closedReason && (
+              <button
+                type="button"
+                onClick={() => setSheet("selected")}
+                disabled={sender.pending}
+                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--cream)] px-3.5 text-[13px] font-semibold text-[var(--ink)] transition hover:bg-white disabled:opacity-50"
+              >
+                <PaperPlaneTilt size={14} />
+                Send to {selectedUnsent}
+              </button>
+            )}
             {selectedUnsent > 0 && (
               <button
                 type="button"
                 onClick={() => void markSelectedSent()}
-                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10"
+                disabled={marking}
+                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10 disabled:opacity-50"
               >
                 <Check size={14} weight="bold" />
-                Mark as sent
+                {marking ? "Saving…" : "Mark as sent"}
               </button>
             )}
-            {selectedRemindable > 0 && (
+            {selectedRemindable > 0 && !closedReason && (
               <button
                 type="button"
                 onClick={() => sender.remind([...selected])}

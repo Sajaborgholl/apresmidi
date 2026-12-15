@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle, WhatsappLogo } from "@phosphor-icons/react";
 import { formatPhone } from "@/lib/guestRules";
-import { shareReminder, whatsappChatUrl } from "@/lib/shareMessage";
+import { shareReminder, whatsappChatUrl, greetingName } from "@/lib/shareMessage";
 import { markSelfSent } from "../guestActions";
 import { notYetInvited, type DashboardGuest } from "../_lib/format";
 import { guestShareText, type ShareContext } from "./GuestShareSheet";
@@ -159,7 +159,7 @@ export default function GuidedSendSheet({
               <>
                 <p className={`flex items-center gap-1.5 text-[13px] font-medium ${back ? "text-[var(--coming)]" : "text-[var(--ink)]/65"}`}>
                   <CheckCircle size={16} weight="fill" className="text-[var(--whatsapp)]" />
-                  {back ? `Welcome back. Sent to ${g.name.split(/\s+/)[0]}?` : "WhatsApp opened. Press send there, then come back."}
+                  {back ? `Welcome back. Sent to ${greetingName(g.name)}?` : "WhatsApp opened. Press send there, then come back."}
                 </p>
                 <Button variant="primary" onClick={advance} icon={<ArrowRight size={16} weight="bold" />} className="w-full">
                   {next ? `Next: ${next.name}` : "Finish"}
@@ -182,7 +182,7 @@ export default function GuidedSendSheet({
                 className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--whatsapp)] px-4 text-[15px] font-semibold text-white transition hover:opacity-90 active:scale-[0.98]"
               >
                 <WhatsappLogo size={20} weight="fill" />
-                Open WhatsApp for {g.name.split(/\s+/)[0]}
+                Open WhatsApp for {greetingName(g.name)}
               </a>
             )}
           </div>

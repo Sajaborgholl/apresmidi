@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ArrowSquareOut, BellRinging, DeviceMobile, PaperPlaneTilt, UsersThree, WhatsappLogo } from "@phosphor-icons/react";
-import { shareReminder } from "@/lib/shareMessage";
+import { shareReminder, greetingName } from "@/lib/shareMessage";
 import { invitationTemplate, reminderTemplate } from "@/lib/whatsappTemplates";
 import { canRemind, notYetInvited, type DashboardGuest } from "../_lib/format";
 import { guestShareText, type ShareContext } from "./GuestShareSheet";
@@ -82,7 +82,11 @@ export default function SendSheet({
     },
   ];
 
-  const [mode, setMode] = useState<SendMode>(initialMode);
+  // Opens on the option asked for, unless nobody is in it: then on the first
+  // one that has someone (e.g. everyone's invited, so reminders).
+  const [mode, setMode] = useState<SendMode>(() =>
+    options.find((o) => o.mode === initialMode)?.count ? initialMode : (options.find((o) => o.count > 0)?.mode ?? initialMode)
+  );
   const chosen = options.find((o) => o.mode === mode) ?? options[0];
 
   // linkBase is `${site}/i/${slug}/g/`: split back into its parts.
@@ -115,7 +119,7 @@ export default function SendSheet({
   }
 
   const noun = chosen.mode === "reminder" ? "reminder" : "invitation";
-  const first = sample ? sample.name.split(/\s+/)[0] : null;
+  const first = sample ? greetingName(sample.name) : null;
   // "?host=1": looking doesn't count as the guest opening it.
   const viewHref = sample ? `${new URL(linkBase).pathname}${sample.token}?host=1` : null;
 

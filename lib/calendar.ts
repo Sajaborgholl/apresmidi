@@ -55,16 +55,34 @@ export function repliesClosed(eventDate: string | null | undefined, replyBy: str
   return eventDayPassed(eventDate, now) || replyDeadlinePassed(replyBy, now);
 }
 
-// "Wednesday, August 12": a "YYYY-MM-DD" deadline for display, read as the
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// The one way the app writes a date: day before month, as in Lebanon —
+// "Friday 5 March", "Friday 5 March 2027", "5 Mar". Built by hand so every
+// browser and server writes it the same (Intl's punctuation varies).
+// `utc`: read the date's UTC day (stored wall-clock times and plain days);
+// otherwise the viewer's own day (timestamps such as "replied at").
+export function formatDay(
+  date: Date,
+  { weekday = false, year = false, short = false, utc = true }: { weekday?: boolean; year?: boolean; short?: boolean; utc?: boolean } = {}
+): string {
+  const day = utc ? date.getUTCDate() : date.getDate();
+  const month = MONTHS[utc ? date.getUTCMonth() : date.getMonth()];
+  const parts = [
+    weekday ? WEEKDAYS[utc ? date.getUTCDay() : date.getDay()] : null,
+    String(day),
+    short ? month.slice(0, 3) : month,
+    year ? String(utc ? date.getUTCFullYear() : date.getFullYear()) : null,
+  ];
+  return parts.filter(Boolean).join(" ");
+}
+
+// "Friday 5 March": a "YYYY-MM-DD" deadline for display, read as the
 // calendar day it is (no timezone shift).
 export function formatReplyBy(replyBy: string): string {
   const [y, m, d] = replyBy.slice(0, 10).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  return formatDay(new Date(Date.UTC(y, m - 1, d)), { weekday: true });
 }
 
 // Wall-clock arithmetic done in UTC so no daylight-saving shift can creep in.

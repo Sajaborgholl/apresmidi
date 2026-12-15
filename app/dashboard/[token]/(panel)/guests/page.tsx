@@ -50,9 +50,9 @@ export default async function DashboardGuestsPage({
       deadline={
         invite.reply_by
           ? replyDeadlinePassed(invite.reply_by)
-            ? { text: `Replies closed on ${formatReplyBy(invite.reply_by)}`, cta: "Change", href: deadlineHref, closed: true }
-            : { text: `Replies close ${formatReplyBy(invite.reply_by)}`, cta: "Change", href: deadlineHref }
-          : { text: "No reply deadline", cta: "Set one", href: deadlineHref }
+            ? { text: `Replies closed on ${formatReplyBy(invite.reply_by)}`, cta: "Change date", href: deadlineHref, closed: true }
+            : { text: `Replies close ${formatReplyBy(invite.reply_by)}`, cta: "Change date", href: deadlineHref }
+          : { text: "No reply deadline", cta: "Set a date", href: deadlineHref }
       }
     />
   );
@@ -125,6 +125,7 @@ export default async function DashboardGuestsPage({
               ? `Replies closed on ${formatReplyBy(invite.reply_by)}.`
               : null
         }
+        reopenHref={!eventDayPassed(invite.event_date) && invite.reply_by && replyDeadlinePassed(invite.reply_by) ? deadlineHref : null}
         subtitle={
           total === 0 ? (
             "Add the people you're inviting. Each one gets their own invitation with their name."

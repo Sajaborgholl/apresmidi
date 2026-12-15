@@ -19,7 +19,7 @@ import {
 import CopyLinkButton from "@/app/_components/CopyLinkButton";
 import { MAX_LENGTH } from "@/lib/validation";
 import { deleteGuest, updateGuest } from "../guestActions";
-import { relativeTime, type DashboardGuest } from "../_lib/format";
+import { duplicateGuestIds, relativeTime, type DashboardGuest } from "../_lib/format";
 import { downloadCsv, sheetText } from "../_lib/csv";
 import { fieldClass } from "./GuestForm";
 import RecordReplySheet from "./RecordReplySheet";
@@ -79,14 +79,8 @@ export default function SharedReplies({
       .sort((a, b) => (b.reply?.replied_at ?? "").localeCompare(a.reply?.replied_at ?? ""));
   }, [guests, filter, query]);
 
-  // The same name twice (spaces and case aside): likely one person who
-  // replied twice. Flagged so the host can remove one; never merged.
-  const duplicates = useMemo(() => {
-    const seen = new Map<string, number>();
-    const key = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim();
-    for (const g of guests) seen.set(key(g.name), (seen.get(key(g.name)) ?? 0) + 1);
-    return new Set(guests.filter((g) => (seen.get(key(g.name)) ?? 0) > 1).map((g) => g.id));
-  }, [guests]);
+  // The same name twice: likely one person who replied twice.
+  const duplicates = useMemo(() => duplicateGuestIds(guests), [guests]);
 
   const shareText = url ? `You're invited to ${hostNames}! Open the invitation and reply here: ${url}` : "";
 

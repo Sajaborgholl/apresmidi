@@ -212,18 +212,21 @@ export function InviteModeBar({
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-[var(--line)] bg-white px-4 py-3">
-        <Icon size={20} className="shrink-0 text-[var(--ink)]/60" />
-        <p className="mr-auto text-[14px] text-[var(--ink)]/70">
-          Inviting: <strong className="font-semibold text-[var(--ink)]">{MODE_LABEL[mode]}</strong>
-        </p>
-        <Button size="sm" variant="ghost" onClick={() => setConfirming(true)} icon={<ArrowsClockwise size={14} />}>
-          Change
-        </Button>
-        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--line)] pt-2.5">
+      {/* Each line keeps its button on the right, even on a phone. */}
+      <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-[var(--line)] bg-white px-4 py-2.5">
+        <div className="flex items-center gap-3">
+          <Icon size={20} className="shrink-0 text-[var(--ink)]/60" />
+          <p className="min-w-0 flex-1 text-[14px] leading-snug text-[var(--ink)]/70">
+            Inviting: <strong className="font-semibold text-[var(--ink)]">{MODE_LABEL[mode]}</strong>
+          </p>
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(true)} icon={<ArrowsClockwise size={14} />} className="-mr-2">
+            Change how
+          </Button>
+        </div>
+        <div className="flex items-center gap-3 border-t border-[var(--line)] pt-2">
           <CalendarBlank size={20} className="shrink-0 text-[var(--ink)]/60" />
-          <p className={`mr-auto text-[14px] ${deadline.closed ? "font-semibold text-[var(--danger)]" : "text-[var(--ink)]/70"}`}>{deadline.text}</p>
-          <Button size="sm" variant="ghost" href={deadline.href}>
+          <p className={`min-w-0 flex-1 text-[14px] leading-snug ${deadline.closed ? "font-semibold text-[var(--danger)]" : "text-[var(--ink)]/70"}`}>{deadline.text}</p>
+          <Button size="sm" variant="ghost" href={deadline.href} className="-mr-2">
             {deadline.cta}
           </Button>
         </div>

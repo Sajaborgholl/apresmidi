@@ -14,7 +14,7 @@ import {
   WhatsappLogo,
 } from "@phosphor-icons/react";
 import { formatPhone } from "@/lib/guestRules";
-import { SHARE_MESSAGE_MAX, defaultShareMessage, shareMessage, shareReminder, whatsappChatUrl } from "@/lib/shareMessage";
+import { SHARE_MESSAGE_MAX, defaultShareMessage, shareMessage, shareReminder, whatsappChatUrl, greetingName } from "@/lib/shareMessage";
 import type { EventInfo } from "@/lib/whatsappTemplates";
 import { useHydrated } from "@/lib/useHydrated";
 import { setShareMessage } from "../actions";
@@ -58,7 +58,7 @@ export function useMarkSent(token: string, say: Say) {
   const router = useRouter();
   return async function mark(g: DashboardGuest) {
     if (!notYetInvited(g)) return;
-    const first = g.name.split(/\s+/)[0];
+    const first = greetingName(g.name);
     const r = await markSelfSent(token, [g.id]);
     if ("error" in r) return say(r.error, true);
     router.refresh();
@@ -135,13 +135,15 @@ function statusLine(g: DashboardGuest): { text: string; tone: "ok" | "danger" | 
     return { text: `${replied} · replied ${relativeTime(g.reply.replied_at)}`, tone: "ok" };
   }
   if (state === "sending") return { text: "Sending from Après-midi…", tone: "muted" };
+  // Whether they opened it matters most; WhatsApp's own read tick next.
+  const opened = g.first_opened_at ? `opened ${relativeTime(g.last_opened_at ?? g.first_opened_at)}` : null;
   if (state === "sent_app" && d) {
-    const what = d.status === "read" ? "read" : d.status === "delivered" ? "delivered" : "sent";
-    return { text: `Sent by Après-midi · ${what} ${relativeTime(d.at)}`, tone: "ok" };
+    const after = opened ?? (d.status === "read" ? "read on WhatsApp, not opened yet" : "not opened yet");
+    return { text: `Sent by Après-midi ${relativeTime(d.at)} · ${after}`, tone: "ok" };
   }
   if (state === "sent_self") {
-    if (g.self_sent_at) return { text: `Sent by you · ${relativeTime(g.self_sent_at)}${g.first_opened_at ? " · opened" : ""}`, tone: "ok" };
-    return { text: "Opened their invitation", tone: "ok" };
+    if (g.self_sent_at) return { text: `Sent by you ${relativeTime(g.self_sent_at)} · ${opened ?? "not opened yet"}`, tone: "ok" };
+    return { text: `Has their invitation · ${opened}`, tone: "ok" };
   }
   if (state === "failed") return { text: "Couldn't be delivered on WhatsApp", tone: "danger" };
   return { text: "Not sent yet", tone: "muted" };
@@ -176,7 +178,7 @@ export default function GuestShareSheet({
   const [saveError, setSaveError] = useState("");
   const [pending, startTransition] = useTransition();
 
-  const first = g.name.split(/\s+/)[0];
+  const first = greetingName(g.name);
   const state = inviteState(g);
   const status = statusLine(g);
   const link = ctx.linkBase + g.token;
@@ -362,7 +364,7 @@ export default function GuestShareSheet({
               aria-label="Your message"
             />
             <p className="text-[12px] leading-snug text-[var(--ink)]/65">
-              <strong className="font-semibold text-[var(--ink)]">{"{name}"}</strong> becomes each guest&apos;s name and{" "}
+              <strong className="font-semibold text-[var(--ink)]">{"{name}"}</strong> becomes each guest&apos;s first name (both names for a couple) and{" "}
               <strong className="font-semibold text-[var(--ink)]">{"{link}"}</strong> their personal link. Used for every guest you send to
               yourself; Après-midi&apos;s WhatsApp messages keep their own wording.
             </p>

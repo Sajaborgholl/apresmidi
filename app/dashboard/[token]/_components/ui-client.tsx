@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { DotsThree, X } from "@phosphor-icons/react";
 import { Button, IconButton } from "./ui";
 
@@ -8,6 +9,25 @@ import { Button, IconButton } from "./ui";
 // ones): a side panel, a "⋯" menu, filter tabs and toasts.
 
 // ---------------------------------------------------------------- Sheet
+
+// An open panel is a modal <dialog>: the browser draws it above everything
+// and makes the rest of the page unclickable, toasts included. So each open
+// panel offers a spot for the toast inside it; the latest one opened wins
+// (a confirmation on top of a panel), and ToastView shows the toast there.
+const toastSlots: HTMLElement[] = [];
+const slotListeners = new Set<() => void>();
+function subscribeToastSlots(listener: () => void) {
+  slotListeners.add(listener);
+  return () => {
+    slotListeners.delete(listener);
+  };
+}
+function topToastSlot(): HTMLElement | null {
+  return toastSlots[toastSlots.length - 1] ?? null;
+}
+function changedToastSlots() {
+  for (const l of slotListeners) l();
+}
 
 // A side panel on wider screens, a bottom sheet on a phone (styles:
 // .dash-sheet in globals.css). A native modal <dialog>, so the browser
@@ -29,7 +49,21 @@ export function Sheet({
   footer?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+
+  // While open, toasts show inside this panel (see toastSlots).
+  useEffect(() => {
+    const slot = slotRef.current;
+    if (!open || !slot) return;
+    toastSlots.push(slot);
+    changedToastSlots();
+    return () => {
+      const i = toastSlots.indexOf(slot);
+      if (i !== -1) toastSlots.splice(i, 1);
+      changedToastSlots();
+    };
+  }, [open]);
 
   useEffect(() => {
     const d = ref.current;
@@ -69,6 +103,14 @@ export function Sheet({
               {footer}
             </div>
           )}
+          {/* Where toasts appear while this panel is open: just above its buttons. */}
+          <div
+            ref={slotRef}
+            aria-live="polite"
+            className={`pointer-events-none absolute inset-x-0 z-10 flex justify-center px-4 ${
+              footer ? "bottom-[calc(84px+env(safe-area-inset-bottom))]" : "bottom-[calc(16px+env(safe-area-inset-bottom))]"
+            }`}
+          />
         </div>
       )}
     </dialog>
@@ -222,13 +264,9 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    // Phones: the tabs wrap onto a second line rather than scroll, so none
-    // (e.g. "Not coming") hides off-screen.
-    <div
-      role="tablist"
-      aria-label={label}
-      className="scrollbar-hide flex max-w-full flex-wrap gap-1 rounded-[18px] bg-black/[0.045] p-1 sm:flex-nowrap sm:overflow-x-auto sm:rounded-full"
-    >
+    // The tabs wrap onto a second line when there isn't room, at every
+    // width, so none (e.g. "Not coming") is ever cut off or hidden.
+    <div role="tablist" aria-label={label} className="flex max-w-full flex-wrap gap-1 self-start rounded-[20px] bg-black/[0.045] p-1">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -278,8 +316,11 @@ export function useToast() {
 }
 
 // `raised` lifts it above a bar already pinned to the bottom (the guest
-// selection bar).
+// selection bar). While a panel is open, it shows inside that panel instead,
+// where it can be seen and its button pressed.
 export function ToastView({ toast, onDismiss, raised }: { toast: Toast | null; onDismiss: () => void; raised?: boolean }) {
+  const slot = useSyncExternalStore(subscribeToastSlots, topToastSlot, () => null);
+  if (slot) return toast ? createPortal(<ToastBody toast={toast} onDismiss={onDismiss} />, slot) : null;
   return (
     <div
       aria-live="polite"
@@ -287,7 +328,13 @@ export function ToastView({ toast, onDismiss, raised }: { toast: Toast | null; o
         raised ? "bottom-[calc(140px+env(safe-area-inset-bottom))] lg:bottom-[88px]" : "bottom-[calc(84px+env(safe-area-inset-bottom))] lg:bottom-8"
       }`}
     >
-      {toast && (
+      {toast && <ToastBody toast={toast} onDismiss={onDismiss} />}
+    </div>
+  );
+}
+
+function ToastBody({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
+  return (
         <div
           key={toast.id}
           role={toast.error ? "alert" : "status"}
@@ -312,7 +359,5 @@ export function ToastView({ toast, onDismiss, raised }: { toast: Toast | null; o
             <X size={14} />
           </button>
         </div>
-      )}
-    </div>
   );
 }

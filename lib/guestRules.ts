@@ -1,3 +1,4 @@
+import { COUNTRY_CODES } from "@/lib/countryCodes";
 import { MAX_LENGTH, WHATSAPP_DIGITS } from "@/lib/validation";
 
 // Rules for a host's guest list, shared by the dashboard's forms (as input
@@ -112,5 +113,23 @@ export function checkSeats(raw: unknown): number | { error: string } {
 // "+961 70 123 456"-style display of stored digits, for the dashboard. Only
 // the country code is split off reliably; the rest is grouped in threes.
 export function formatPhone(digits: string): string {
-  return `+${digits}`;
+  const all = String(digits ?? "").replace(/\D/g, "");
+  // The longest country code it starts with: "961…" is Lebanon, not "96…".
+  const code = DIAL_CODES.find((c) => all.startsWith(c) && all.length - c.length >= 6);
+  if (!code) return `+${all}`;
+  const rest = all.slice(code.length);
+  // Ten digits read best 3-3-4 (+1 212 555 0199), nine 3-3-3; otherwise
+  // threes from the end, so a short area code leads (+961 70 664 401,
+  // +961 3 123 456).
+  let groups: string[];
+  if (rest.length === 10) groups = [rest.slice(0, 3), rest.slice(3, 6), rest.slice(6)];
+  else if (rest.length === 9) groups = [rest.slice(0, 3), rest.slice(3, 6), rest.slice(6)];
+  else {
+    groups = [];
+    for (let end = rest.length; end > 0; end -= 3) groups.unshift(rest.slice(Math.max(0, end - 3), end));
+  }
+  return `+${code} ${groups.join(" ")}`;
 }
+
+// Every country code, longest first, for formatPhone.
+const DIAL_CODES = [...new Set(COUNTRY_CODES.map((c) => c.dial.replace(/\D/g, "")))].sort((a, b) => b.length - a.length);

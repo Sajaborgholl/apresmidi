@@ -1,3 +1,5 @@
+import { formatDay } from "@/lib/calendar";
+
 // Pure types and helpers shared by the dashboard's server pages and its
 // client components. Kept apart from data.ts, which imports the
 // service-role Supabase client and must never reach the browser.
@@ -97,6 +99,16 @@ export function inviteState(g: DashboardGuest): InviteState {
   return "not_sent";
 }
 
+// Guests whose name appears more than once (case and spaces aside): likely
+// one person added twice, or who replied twice through the shared link.
+// Flagged so the host can remove one; never merged.
+export function duplicateGuestIds(guests: { id: string; name: string }[]): Set<string> {
+  const key = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim();
+  const seen = new Map<string, number>();
+  for (const g of guests) seen.set(key(g.name), (seen.get(key(g.name)) ?? 0) + 1);
+  return new Set(guests.filter((g) => (seen.get(key(g.name)) ?? 0) > 1).map((g) => g.id));
+}
+
 // Guests who haven't been sent their invitation yet (nothing sent, or the
 // last attempt failed or was stopped). Never a guest with no number: they
 // came through the shared link and have the invitation already.
@@ -144,7 +156,7 @@ export function relativeTime(iso: string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDay(new Date(iso), { short: true, utc: false });
 }
 
 // Whole calendar days from today to the event (negative once it's past),
@@ -166,7 +178,7 @@ export function daysUntil(iso: string | null): number | null {
 export function formatEventDate(iso: string): { date: string; time: string } {
   const d = new Date(iso);
   return {
-    date: d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }),
+    date: formatDay(d, { weekday: true, year: true }),
     time: d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" }),
   };
 }

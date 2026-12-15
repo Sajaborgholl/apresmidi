@@ -1,5 +1,6 @@
 "use client";
 
+import { greetingName } from "@/lib/shareMessage";
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus } from "@phosphor-icons/react";
@@ -37,7 +38,7 @@ export default function RecordReplySheet({
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
-  const who = guest ? guest.name.split(/\s+/)[0] : name.trim().split(/\s+/)[0] || "They";
+  const who = guest ? greetingName(guest.name) : greetingName(name) || "They";
 
   function submit(e: FormEvent) {
     e.preventDefault();

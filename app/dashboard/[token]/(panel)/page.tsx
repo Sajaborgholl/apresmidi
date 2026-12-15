@@ -1,3 +1,4 @@
+import { formatDay } from "@/lib/calendar";
 import type { ReactNode } from "react";
 import {
   ArrowRight,
@@ -52,7 +53,7 @@ export default async function DashboardOverviewPage({
 
   // Same UTC reading as formatEventDate: the stored time is what the host typed.
   const eventDay = invite.event_date
-    ? new Date(invite.event_date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })
+    ? formatDay(new Date(invite.event_date), { weekday: true })
     : null;
   const eventLine = [eventDay, invite.venue_name].filter(Boolean).join(" · ");
 

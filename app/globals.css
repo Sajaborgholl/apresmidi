@@ -27,6 +27,12 @@
   font-family: "Space Grotesk", sans-serif;
 }
 
+/* The dashboard's slim top bar on phones and tablets (Sidebar.tsx): sticky
+   bars further down the page stop just under it. */
+:root {
+  --dash-topbar: 53px;
+}
+
 /* Dashboard side panel (ui-client.tsx's Sheet): a native <dialog> that
    slides in from the right on wider screens and up from the bottom on a
    phone. */

@@ -5,12 +5,13 @@ import { DownloadSimple, MagnifyingGlass } from "@phosphor-icons/react";
 import type { DashboardRsvp } from "../_lib/format";
 import { downloadCsv, sheetText } from "../_lib/csv";
 import { Avatar, Button, EmptyState, ReplyBadge } from "./ui";
+import { formatDay } from "@/lib/calendar";
 import { Segmented } from "./ui-client";
 
 type Filter = "all" | "attending" | "declined";
 
 function shortDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDay(new Date(iso), { short: true, utc: false });
 }
 
 // Replies that came through the general link (no guest attached). Filtering,
