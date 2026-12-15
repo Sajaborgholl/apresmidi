@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Joanna & Georges</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Ms+Madi&display=swap" rel="stylesheet">
+<style>
+  :root { --paper: #FEF0E0; --orange: #F57E1E; --pink: #F52380; --ink: #9a4f22; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--paper); overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
+  .stage { position: relative; width: 390px; height: 844px; flex: none; transform-origin: 50% 50%; }
+  .abs { position: absolute; left: 0; right: 0; text-align: center; }
+
+  .std { top: 52px; font: 500 44px/1 "Cormorant Garamond", serif; color: var(--orange); letter-spacing: .01em; }
+  .for { top: 108px; font: 600 10.5px/1 "Cormorant Garamond", serif; letter-spacing: .38em; text-transform: uppercase; color: var(--pink); opacity: 0; }
+  .ch { opacity: 0; }
+
+  .arch { position: absolute; left: 45px; top: 140px; width: 300px; height: 498px; background: url(arch.webp) center/100% 100% no-repeat; }
+
+  .rider { position: absolute; left: 0; top: 0; width: 158px; height: 252px; will-change: transform; }
+  .rider img { width: 100%; height: 100%; display: block; }
+  .shadow { position: absolute; left: 0; top: 0; width: 150px; height: 16px; transform-origin: 50% 50%; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(120,70,40,.28), rgba(120,70,40,0)); will-change: transform; }
+  .puff { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(214,180,150,.55), rgba(214,180,150,0)); opacity: 0; will-change: transform, opacity; }
+
+  .names { top: 684px; font: 400 47px/1.1 "Ms Madi", cursive; color: var(--pink); clip-path: inset(0 100% 0 0); padding: 0 10px; }
+  .place { top: 748px; font: 600 12px/1 "Cormorant Garamond", serif; letter-spacing: .26em; color: var(--ink); }
+  .date { top: 770px; font: 600 13px/1 "Cormorant Garamond", serif; letter-spacing: .3em; color: var(--ink); }
+
+  .open { position: absolute; left: 50%; top: 798px; transform: translateX(-50%); opacity: 0; pointer-events: none;
+    font: 600 11px/1 "Cormorant Garamond", serif; letter-spacing: .3em; text-transform: uppercase; color: var(--orange);
+    background: none; border: 1px solid rgba(245,126,30,.7); border-radius: 999px; padding: 9px 20px 8px; cursor: pointer; }
+  .open.on { pointer-events: auto; }
+  .next { position: fixed; inset: 0; background: var(--paper); display: flex; align-items: center; justify-content: center;
+    font: italic 500 20px "Cormorant Garamond", serif; color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .8s; }
+  .next.on { opacity: 1; pointer-events: auto; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="abs std" id="std"></div>
+  <div class="abs for" id="for">for the wedding of</div>
+  <div class="arch"></div>
+  <div class="shadow" id="shadow"></div>
+  <div class="puff" id="p0"></div><div class="puff" id="p1"></div><div class="puff" id="p2"></div>
+  <div class="rider" id="rider"><img src="couple.webp" alt="Joanna and Georges on a Vespa"></div>
+  <div class="abs names" id="names">Joanna &amp; Georges</div>
+  <div class="abs place" id="place"></div>
+  <div class="abs date" id="date"></div>
+  <button class="open" id="open">Tap to open</button>
+</div>
+<div class="next" id="next">The website continues here</div>
+<script>
+(function () {
+  var S = document.getElementById('stage');
+  function fit() { var k = Math.min(innerWidth / 390, innerHeight / 844); S.style.transform = 'scale(' + k + ')'; }
+  fit(); addEventListener('resize', fit);
+
+  function typed(id, text) {
+    var el = document.getElementById(id), spans = [];
+    for (var i = 0; i < text.length; i++) { var s = document.createElement('span'); s.className = 'ch'; s.textContent = text[i]; el.appendChild(s); spans.push(s); }
+    return spans;
+  }
+  var STD = typed('std', 'Save the Date');
+  var PLACE = typed('place', 'MAR SASSINE CHURCH \u00b7 BEIT MERY');
+  var DATE = typed('date', '26 \u00b7 06 \u00b7 2027');
+  var $ = function (id) { return document.getElementById(id); };
+  var rider = $('rider'), shadow = $('shadow'), names = $('names'), forEl = $('for'), open = $('open');
+  var puffs = [$('p0'), $('p1'), $('p2')];
+
+  function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function seg(t, a, b) { return clamp((t - a) / (b - a)); }
+  function outC(p) { return 1 - Math.pow(1 - p, 3); }
+  function inC(p) { return p * p * p; }
+  function inOut(p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+  function type(spans, t, a, b) { var n = Math.floor(seg(t, a, b) * spans.length + 1e-6); for (var i = 0; i < spans.length; i++) spans[i].style.opacity = i < n ? 1 : 0; }
+
+  var REST_X = 112, BASE_Y = 420, W = 158, H = 252;   // front wheel touches y = 672
+  var T_IN = 1.25, T_OUT0 = 3.9, T_OUT1 = 4.95, T_BTN = 5.05;
+
+  function render(t) {
+    // rider path: in from the left, idle, out to the right
+    var x, lean = 0, moving = 0;
+    if (t < T_IN) { var p = seg(t, 0, T_IN); x = -190 + (REST_X + 190) * outC(p); lean = -3.2 * (1 - p); moving = 1 - p; }
+    else if (t < T_OUT0) { x = REST_X; }
+    else { var q = seg(t, T_OUT0, T_OUT1); x = REST_X + (430 - REST_X) * inC(q); lean = 2.6 * Math.min(1, q * 3); moving = q; }
+    var bob = Math.sin(t * 2 * Math.PI * 3.1) * 1.6 + Math.sin(t * 2 * Math.PI * 7.3) * 0.5;
+    var rot = lean + Math.sin(t * 2 * Math.PI * 1.6) * 0.35;
+    rider.style.transform = 'translate(' + x.toFixed(2) + 'px,' + (BASE_Y + bob).toFixed(2) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
+    rider.style.transformOrigin = '50% 92%';
+    shadow.style.transform = 'translate(' + (x + 0.52 * W - 75).toFixed(2) + 'px,' + (BASE_Y + 0.915 * H - 8).toFixed(2) + 'px) rotate(' + (18 + rot) + 'deg)';
+    // dust puffs behind the back wheel while moving
+    for (var i = 0; i < 3; i++) {
+      var ph = ((t * 2.2) + i / 3) % 1, a = moving * (1 - ph) * 0.9;
+      puffs[i].style.opacity = a.toFixed(3);
+      puffs[i].style.transform = 'translate(' + (x + 14 - ph * 34).toFixed(1) + 'px,' + (BASE_Y + 0.84 * H - 8 - ph * 16).toFixed(1) + 'px) scale(' + (0.6 + ph * 1.4).toFixed(2) + ')';
+    }
+    // text
+    type(STD, t, 0.15, 1.05);
+    forEl.style.opacity = inOut(seg(t, 0.95, 1.45)).toFixed(3);
+    names.style.clipPath = 'inset(0 ' + (100 - 100 * inOut(seg(t, 0.55, 1.95))).toFixed(2) + '% 0 0)';
+    type(PLACE, t, 2.1, 2.85);
+    type(DATE, t, 3.0, 3.4);
+    var b = inOut(seg(t, T_BTN, T_BTN + 0.7));
+    open.style.opacity = b.toFixed(3);
+    open.style.transform = 'translateX(-50%) translateY(' + (6 * (1 - b)).toFixed(2) + 'px)';
+    open.classList.toggle('on', b > 0.5);
+  }
+
+  var t0 = null, seeking = false;
+  window.__seek = function (t) { seeking = true; render(t); };
+  function loop(now) { if (seeking) return; if (t0 === null) t0 = now; var t = (now - t0) / 1000; render(t); if (t < 6.5) requestAnimationFrame(loop); }
+  render(0);
+  Promise.all([document.fonts ? document.fonts.ready : null,
+    new Promise(function (r) { var im = rider.querySelector('img'); im.complete ? r() : im.onload = r; })])
+    .then(function () { setTimeout(function () { requestAnimationFrame(loop); }, 350); });
+  open.addEventListener('click', function () { $('next').classList.add('on'); });
+})();
+</script>
+</body>
+</html>
