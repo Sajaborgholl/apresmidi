@@ -4,122 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Joanna & Georges</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Ms+Madi&display=swap" rel="stylesheet">
 <style>
-  :root { --paper: #FEF0E0; --orange: #F57E1E; --pink: #F52380; --ink: #9a4f22; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: var(--paper); overflow: hidden; }
-  body { display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
-  .stage { position: relative; width: 390px; height: 844px; flex: none; transform-origin: 50% 50%; }
-  .abs { position: absolute; left: 0; right: 0; text-align: center; }
-
-  .std { top: 52px; font: 500 44px/1 "Cormorant Garamond", serif; color: var(--orange); letter-spacing: .01em; }
-  .for { top: 108px; font: 600 10.5px/1 "Cormorant Garamond", serif; letter-spacing: .38em; text-transform: uppercase; color: var(--pink); opacity: 0; }
-  .ch { opacity: 0; }
-
-  .arch { position: absolute; left: 45px; top: 140px; width: 300px; height: 498px; background: url(arch.webp) center/100% 100% no-repeat; }
-
-  .rider { position: absolute; left: 0; top: 0; width: 158px; height: 252px; will-change: transform; }
-  .rider img { width: 100%; height: 100%; display: block; }
-  .shadow { position: absolute; left: 0; top: 0; width: 150px; height: 16px; transform-origin: 50% 50%; border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(120,70,40,.28), rgba(120,70,40,0)); will-change: transform; }
-  .puff { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(214,180,150,.55), rgba(214,180,150,0)); opacity: 0; will-change: transform, opacity; }
-
-  .names { top: 684px; font: 400 47px/1.1 "Ms Madi", cursive; color: var(--pink); clip-path: inset(0 100% 0 0); padding: 0 10px; }
-  .place { top: 748px; font: 600 12px/1 "Cormorant Garamond", serif; letter-spacing: .26em; color: var(--ink); }
-  .date { top: 770px; font: 600 13px/1 "Cormorant Garamond", serif; letter-spacing: .3em; color: var(--ink); }
-
-  .open { position: absolute; left: 50%; top: 798px; transform: translateX(-50%); opacity: 0; pointer-events: none;
-    font: 600 11px/1 "Cormorant Garamond", serif; letter-spacing: .3em; text-transform: uppercase; color: var(--orange);
-    background: none; border: 1px solid rgba(245,126,30,.7); border-radius: 999px; padding: 9px 20px 8px; cursor: pointer; }
-  .open.on { pointer-events: auto; }
-  .next { position: fixed; inset: 0; background: var(--paper); display: flex; align-items: center; justify-content: center;
-    font: italic 500 20px "Cormorant Garamond", serif; color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .8s; }
-  .next.on { opacity: 1; pointer-events: auto; }
+  html, body { height: 100%; background: #fff; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  .stage { position: relative; width: 390px; height: 844px; flex: none; overflow: visible; }
+  .scene { position: absolute; left: 20px; top: 120px; width: 350px; height: 556px; background: url(scene.webp) center/100% 100% no-repeat; }
+  .rider { position: absolute; left: 0; top: 0; width: 100px; height: 160px; transform-origin: 0 0; will-change: transform; }
+  .rider img { width: 100%; height: 100%; display: block; transform: scaleX(-1); }
+  .shadow { position: absolute; left: 0; top: 0; width: 100px; height: 14px; border-radius: 50%; transform-origin: 0 0;
+    background: radial-gradient(closest-side, rgba(150,90,60,.26), rgba(150,90,60,0)); will-change: transform; }
 </style>
 </head>
 <body>
 <div class="stage" id="stage">
-  <div class="abs std" id="std"></div>
-  <div class="abs for" id="for">for the wedding of</div>
-  <div class="arch"></div>
+  <div class="scene"></div>
   <div class="shadow" id="shadow"></div>
-  <div class="puff" id="p0"></div><div class="puff" id="p1"></div><div class="puff" id="p2"></div>
   <div class="rider" id="rider"><img src="couple.webp" alt="Joanna and Georges on a Vespa"></div>
-  <div class="abs names" id="names">Joanna &amp; Georges</div>
-  <div class="abs place" id="place"></div>
-  <div class="abs date" id="date"></div>
-  <button class="open" id="open">Tap to open</button>
 </div>
-<div class="next" id="next">The website continues here</div>
 <script>
 (function () {
   var S = document.getElementById('stage');
   function fit() { var k = Math.min(innerWidth / 390, innerHeight / 844); S.style.transform = 'scale(' + k + ')'; }
   fit(); addEventListener('resize', fit);
+  var rider = document.getElementById('rider'), shadow = document.getElementById('shadow');
 
-  function typed(id, text) {
-    var el = document.getElementById(id), spans = [];
-    for (var i = 0; i < text.length; i++) { var s = document.createElement('span'); s.className = 'ch'; s.textContent = text[i]; el.appendChild(s); spans.push(s); }
-    return spans;
-  }
-  var STD = typed('std', 'Save the Date');
-  var PLACE = typed('place', 'MAR SASSINE CHURCH \u00b7 BEIT MERY');
-  var DATE = typed('date', '26 \u00b7 06 \u00b7 2027');
-  var $ = function (id) { return document.getElementById(id); };
-  var rider = $('rider'), shadow = $('shadow'), names = $('names'), forEl = $('for'), open = $('open');
-  var puffs = [$('p0'), $('p1'), $('p2')];
+  // road centre (where the wheels touch), from the church down to the front and out of the picture
+  var P = [[237.2, 475.4], [209.0, 523.9], [168.2, 575.0], [142.6, 621.0], [137.5, 672.1], [104, 800], [40, 985]];
+  var H = [24, 44, 78, 122, 182, 262, 345];           // couple height in px at each point (perspective)
+  var ASPECT = 700 / 1120;
 
   function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-  function seg(t, a, b) { return clamp((t - a) / (b - a)); }
-  function outC(p) { return 1 - Math.pow(1 - p, 3); }
-  function inC(p) { return p * p * p; }
-  function inOut(p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
-  function type(spans, t, a, b) { var n = Math.floor(seg(t, a, b) * spans.length + 1e-6); for (var i = 0; i < spans.length; i++) spans[i].style.opacity = i < n ? 1 : 0; }
-
-  var REST_X = 112, BASE_Y = 420, W = 158, H = 252;   // front wheel touches y = 672
-  var T_IN = 1.25, T_OUT0 = 3.9, T_OUT1 = 4.95, T_BTN = 5.05;
-
-  function render(t) {
-    // rider path: in from the left, idle, out to the right
-    var x, lean = 0, moving = 0;
-    if (t < T_IN) { var p = seg(t, 0, T_IN); x = -190 + (REST_X + 190) * outC(p); lean = -3.2 * (1 - p); moving = 1 - p; }
-    else if (t < T_OUT0) { x = REST_X; }
-    else { var q = seg(t, T_OUT0, T_OUT1); x = REST_X + (430 - REST_X) * inC(q); lean = 2.6 * Math.min(1, q * 3); moving = q; }
-    var bob = Math.sin(t * 2 * Math.PI * 3.1) * 1.6 + Math.sin(t * 2 * Math.PI * 7.3) * 0.5;
-    var rot = lean + Math.sin(t * 2 * Math.PI * 1.6) * 0.35;
-    rider.style.transform = 'translate(' + x.toFixed(2) + 'px,' + (BASE_Y + bob).toFixed(2) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
-    rider.style.transformOrigin = '50% 92%';
-    shadow.style.transform = 'translate(' + (x + 0.52 * W - 75).toFixed(2) + 'px,' + (BASE_Y + 0.915 * H - 8).toFixed(2) + 'px) rotate(' + (18 + rot) + 'deg)';
-    // dust puffs behind the back wheel while moving
-    for (var i = 0; i < 3; i++) {
-      var ph = ((t * 2.2) + i / 3) % 1, a = moving * (1 - ph) * 0.9;
-      puffs[i].style.opacity = a.toFixed(3);
-      puffs[i].style.transform = 'translate(' + (x + 14 - ph * 34).toFixed(1) + 'px,' + (BASE_Y + 0.84 * H - 8 - ph * 16).toFixed(1) + 'px) scale(' + (0.6 + ph * 1.4).toFixed(2) + ')';
-    }
-    // text
-    type(STD, t, 0.15, 1.05);
-    forEl.style.opacity = inOut(seg(t, 0.95, 1.45)).toFixed(3);
-    names.style.clipPath = 'inset(0 ' + (100 - 100 * inOut(seg(t, 0.55, 1.95))).toFixed(2) + '% 0 0)';
-    type(PLACE, t, 2.1, 2.85);
-    type(DATE, t, 3.0, 3.4);
-    var b = inOut(seg(t, T_BTN, T_BTN + 0.7));
-    open.style.opacity = b.toFixed(3);
-    open.style.transform = 'translateX(-50%) translateY(' + (6 * (1 - b)).toFixed(2) + 'px)';
-    open.classList.toggle('on', b > 0.5);
+  function cr(p0, p1, p2, p3, t) {
+    var t2 = t * t, t3 = t2 * t;
+    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
   }
-
+  function at(u) {
+    var i = Math.min(Math.floor(u), P.length - 2), f = u - i;
+    var a = P[Math.max(i - 1, 0)], b = P[i], c = P[i + 1], d = P[Math.min(i + 2, P.length - 1)];
+    var h = H[i] * Math.pow(H[i + 1] / H[i], f);
+    return { x: cr(a[0], b[0], c[0], d[0], f), y: cr(a[1], b[1], c[1], d[1], f), h: h };
+  }
+  // timing: empty scene, the ride down the road, then they break out of the picture and leave
+  var T0 = 0.45, T1 = 3.75, T2 = 4.85;
+  function progress(t) {
+    if (t <= T0) return 0;
+    if (t <= T1) { var p = (t - T0) / (T1 - T0); return 4 * (p - Math.sin(2 * Math.PI * p) / (2 * Math.PI) * 0.35); }
+    var q = clamp((t - T1) / (T2 - T1)); return 4 + 2 * (q * (0.65 + 0.35 * q));
+  }
+  function render(t) {
+    var u = progress(t), s = at(u), h = s.h, w = h * ASPECT;
+    var vis = t > T0 - 0.02 && u < 5.999;
+    var bob = (Math.sin(t * 2 * Math.PI * 3.2) * 0.012 + Math.sin(t * 2 * Math.PI * 7.1) * 0.004) * h;
+    var rot = Math.sin(t * 2 * Math.PI * 1.4) * 0.9;
+    var fade = clamp((t - T0) / 0.25);
+    rider.style.opacity = vis ? fade : 0;
+    rider.style.transform = 'translate(' + (s.x - w * 0.5).toFixed(2) + 'px,' + (s.y - h + bob).toFixed(2) + 'px) scale(' + (w / 100).toFixed(4) + ',' + (h / 160).toFixed(4) + ') rotate(' + rot.toFixed(2) + 'deg)';
+    var sw = w * 1.05, sh = Math.max(4, h * 0.06);
+    shadow.style.opacity = vis ? fade : 0;
+    shadow.style.transform = 'translate(' + (s.x - sw * 0.5).toFixed(2) + 'px,' + (s.y - sh * 0.55).toFixed(2) + 'px) scale(' + (sw / 100).toFixed(4) + ',' + (sh / 14).toFixed(4) + ')';
+  }
   var t0 = null, seeking = false;
   window.__seek = function (t) { seeking = true; render(t); };
-  function loop(now) { if (seeking) return; if (t0 === null) t0 = now; var t = (now - t0) / 1000; render(t); if (t < 6.5) requestAnimationFrame(loop); }
+  function loop(now) { if (seeking) return; if (t0 === null) t0 = now; var t = (now - t0) / 1000; render(t); if (t < 5.5) requestAnimationFrame(loop); }
   render(0);
-  Promise.all([document.fonts ? document.fonts.ready : null,
-    new Promise(function (r) { var im = rider.querySelector('img'); im.complete ? r() : im.onload = r; })])
-    .then(function () { setTimeout(function () { requestAnimationFrame(loop); }, 350); });
-  open.addEventListener('click', function () { $('next').classList.add('on'); });
+  var img = rider.querySelector('img'), bg = new Image(); bg.src = 'scene.webp';
+  Promise.all([new Promise(function (r) { img.complete ? r() : img.onload = r; }), new Promise(function (r) { bg.complete ? r() : bg.onload = r; })])
+    .then(function () { setTimeout(function () { requestAnimationFrame(loop); }, 300); });
+  S.addEventListener('click', function () { if (seeking) return; t0 = null; requestAnimationFrame(loop); });
 })();
 </script>
 </body>
