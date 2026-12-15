@@ -30,8 +30,8 @@
   var rider = document.getElementById('rider'), shadow = document.getElementById('shadow');
 
   // road centre (where the wheels touch), from the church down to the front and out of the picture
-  var P = [[237.2, 475.4], [209.0, 523.9], [168.2, 575.0], [142.6, 621.0], [137.5, 672.1], [104, 800], [40, 985]];
-  var H = [24, 44, 78, 122, 182, 262, 345];           // couple height in px at each point (perspective)
+  var P = [[237.2, 475.4], [209.0, 523.9], [168.2, 575.0], [142.6, 621.0], [137.5, 672.1], [104, 800], [-200, 1250]];
+  var H = [24, 44, 78, 122, 182, 262, 420];           // couple height in px at each point (perspective)
   var ASPECT = 700 / 1120;
 
   function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
