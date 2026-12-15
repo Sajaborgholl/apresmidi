@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { BASE_URL, getDashboardGuests, getDashboardInvite, getEarlierRsvps, getInviteMode, getSendingState } from "../../_lib/data";
 import { summarizeGuests } from "../../_lib/format";
 import GuestList, { type OpenSheet } from "../../_components/GuestList";
@@ -5,6 +6,7 @@ import GuestsTable from "../../_components/GuestsTable";
 import InviteModeChooser, { InviteModeBar } from "../../_components/InviteModeChooser";
 import SharedReplies from "../../_components/SharedReplies";
 import { PageHeader } from "../../_components/ui";
+import { eventDayPassed, formatReplyBy, replyDeadlinePassed } from "@/lib/calendar";
 
 // The host's guest list. The host invites one of two ways, chosen here first:
 //   personal — each guest gets their own link showing their name and seats
@@ -38,12 +40,20 @@ export default async function DashboardGuestsPage({
     );
   }
 
+  const deadlineHref = `/dashboard/${token}/invitation#reply-deadline`;
   const modeBar = (
     <InviteModeBar
       token={token}
       mode={mode}
       personalGuests={guests.filter((g) => g.source !== "link").length}
       linkReplies={guests.filter((g) => g.source === "link").length}
+      deadline={
+        invite.reply_by
+          ? replyDeadlinePassed(invite.reply_by)
+            ? { text: `Replies closed on ${formatReplyBy(invite.reply_by)}`, cta: "Change", href: deadlineHref, closed: true }
+            : { text: `Replies close ${formatReplyBy(invite.reply_by)}`, cta: "Change", href: deadlineHref }
+          : { text: "No reply deadline", cta: "Set one", href: deadlineHref }
+      }
     />
   );
 
@@ -64,12 +74,23 @@ export default async function DashboardGuestsPage({
   );
 
   if (mode === "shared") {
+    const url = code ? `${BASE_URL}/i/${invite.slug}/r/${code}` : null;
+    // For printed cards, as on the Invitation tab (literal hex: --ink).
+    const qrOptions = { margin: 1, color: { dark: "#2C251D", light: "#FFFFFF" } };
+    const qr = url
+      ? {
+          svg: await QRCode.toString(url, { ...qrOptions, type: "svg" }),
+          png: await QRCode.toDataURL(url, { ...qrOptions, width: 1024 }),
+          fileName: `${invite.slug}-qr.png`,
+        }
+      : null;
     return (
       <>
         <SharedReplies
           token={token}
           guests={guests}
-          url={code ? `${BASE_URL}/i/${invite.slug}/r/${code}` : null}
+          url={url}
+          qr={qr}
           personalLinkBase={`${BASE_URL}/i/${invite.slug}/g/`}
           hostNames={invite.host_names}
           fileName={`${invite.slug}-replies.csv`}
@@ -95,6 +116,15 @@ export default async function DashboardGuestsPage({
         event={{ hostNames: invite.host_names, category: invite.template?.category ?? null, eventDate: invite.event_date }}
         initialSheet={initialSheet}
         modeBar={modeBar}
+        shareMessage={invite.share_message}
+        replyBy={invite.reply_by}
+        closedReason={
+          eventDayPassed(invite.event_date)
+            ? "Your event date has passed."
+            : invite.reply_by && replyDeadlinePassed(invite.reply_by)
+              ? `Replies closed on ${formatReplyBy(invite.reply_by)}.`
+              : null
+        }
         subtitle={
           total === 0 ? (
             "Add the people you're inviting. Each one gets their own invitation with their name."

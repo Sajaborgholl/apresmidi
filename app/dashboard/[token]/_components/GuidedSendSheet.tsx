@@ -1,0 +1,193 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, CheckCircle, WhatsappLogo } from "@phosphor-icons/react";
+import { formatPhone } from "@/lib/guestRules";
+import { shareReminder, whatsappChatUrl } from "@/lib/shareMessage";
+import { markSelfSent } from "../guestActions";
+import { notYetInvited, type DashboardGuest } from "../_lib/format";
+import { guestShareText, type ShareContext } from "./GuestShareSheet";
+import { Button } from "./ui";
+import { Sheet, type Say } from "./ui-client";
+
+export type GuidedKind = "invite" | "reminder";
+
+// Sending from the host's own WhatsApp to several guests: WhatsApp only lets
+// a personal number open one chat at a time with the message ready, so this
+// walks the host through them — Open WhatsApp, press send there, come back,
+// Next. Invitations opened here count as sent by the host (with Undo at the
+// end). `guests` is fixed when the panel opens, so the list refreshing
+// underneath doesn't move the host's place.
+export default function GuidedSendSheet({
+  guests,
+  kind,
+  ctx,
+  say,
+  onClose,
+}: {
+  guests: DashboardGuest[];
+  kind: GuidedKind;
+  ctx: ShareContext;
+  say: Say;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [index, setIndex] = useState(0);
+  // The current guest's chat was opened (the button turns into "Next").
+  const [opened, setOpened] = useState(false);
+  const [doneIds, setDoneIds] = useState<string[]>([]);
+  // Back from WhatsApp: the page shows again, so make Next the obvious step.
+  const [back, setBack] = useState(false);
+
+  useEffect(() => {
+    if (!opened) return;
+    const onShow = () => document.visibilityState === "visible" && setBack(true);
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [opened]);
+
+  const total = guests.length;
+  const finished = index >= total;
+  const g = finished ? null : guests[index];
+  const next = guests[index + 1];
+  const noun = kind === "invite" ? "invitation" : "reminder";
+  const link = g ? ctx.linkBase + g.token : "";
+  const text = g ? (kind === "invite" ? guestShareText(ctx, g) : shareReminder(ctx.event, g, link)) : "";
+
+  function advance() {
+    setOpened(false);
+    setBack(false);
+    setIndex((i) => i + 1);
+  }
+
+  async function open(guest: DashboardGuest) {
+    setOpened(true);
+    setDoneIds((ids) => (ids.includes(guest.id) ? ids : [...ids, guest.id]));
+    // Recorded straight away (a host rarely backs out once WhatsApp is open);
+    // the end screen's Undo takes it back for all of them.
+    if (kind === "invite" && notYetInvited(guest)) {
+      const r = await markSelfSent(ctx.token, [guest.id]);
+      if ("error" in r) say(r.error, true);
+    }
+  }
+
+  function close() {
+    if (doneIds.length > 0) router.refresh();
+    onClose();
+  }
+
+  async function undoAll() {
+    const ids = guests.filter((x) => doneIds.includes(x.id) && notYetInvited(x)).map((x) => x.id);
+    if (ids.length > 0) {
+      const r = await markSelfSent(ctx.token, ids, false);
+      if ("error" in r) return say(r.error, true);
+    }
+    say(`Those guests are back to not sent.`);
+    router.refresh();
+    onClose();
+  }
+
+  const count = doneIds.length;
+
+  return (
+    <Sheet
+      open
+      onClose={close}
+      title={finished ? "All done" : `Send from your WhatsApp`}
+      description={finished ? undefined : `${index + 1} of ${total} · You press send in WhatsApp, then come back here.`}
+      footer={
+        finished ? (
+          <>
+            {kind === "invite" && count > 0 && (
+              <Button variant="ghost" onClick={() => void undoAll()}>
+                Undo: mark them not sent
+              </Button>
+            )}
+            <Button variant="primary" onClick={close}>
+              Done
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={close}>
+              Stop here
+            </Button>
+            <Button onClick={advance}>{opened ? "Skip" : "Skip this guest"}</Button>
+          </>
+        )
+      }
+    >
+      {/* Progress: one segment per guest. */}
+      <div className="mb-5 flex gap-1" aria-hidden="true">
+        {guests.map((x, i) => (
+          <span
+            key={x.id}
+            className={`h-1.5 flex-1 rounded-full ${doneIds.includes(x.id) ? "bg-[var(--whatsapp)]" : i === index ? "bg-[var(--ink)]/50" : "bg-black/[0.08]"}`}
+          />
+        ))}
+      </div>
+
+      {finished || !g ? (
+        <div className="flex flex-col items-center py-6 text-center">
+          <CheckCircle size={44} weight="fill" className="text-[var(--whatsapp)]" />
+          <p className="display mt-3 text-[20px] font-bold">
+            {count === 0 ? "Nothing was sent" : `${count} ${noun}${count === 1 ? "" : "s"} opened in your WhatsApp`}
+          </p>
+          <p className="mt-1.5 max-w-[34ch] text-[14px] leading-relaxed text-[var(--ink)]/65">
+            {kind === "invite" && count > 0
+              ? "They're marked “Sent by you” in your list. You'll see when each guest opens and replies."
+              : count > 0
+                ? "You'll see their replies here as they come in."
+                : "You can send them any time from the Guests list."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="rounded-2xl border border-[var(--line)] p-4">
+            <p className="display text-[20px] font-bold leading-tight">{g.name}</p>
+            <p className="mt-0.5 text-[13px] text-[var(--ink)]/65">
+              {g.phone ? formatPhone(g.phone) : "No number"} · {g.seats} seat{g.seats === 1 ? "" : "s"}
+            </p>
+            <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-[#DCF8C6] px-3.5 py-2.5 text-[13px] leading-relaxed text-[var(--ink)]/85">
+              {text}
+            </p>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-2">
+            {opened ? (
+              <>
+                <p className={`flex items-center gap-1.5 text-[13px] font-medium ${back ? "text-[var(--coming)]" : "text-[var(--ink)]/65"}`}>
+                  <CheckCircle size={16} weight="fill" className="text-[var(--whatsapp)]" />
+                  {back ? `Welcome back. Sent to ${g.name.split(/\s+/)[0]}?` : "WhatsApp opened. Press send there, then come back."}
+                </p>
+                <Button variant="primary" onClick={advance} icon={<ArrowRight size={16} weight="bold" />} className="w-full">
+                  {next ? `Next: ${next.name}` : "Finish"}
+                </Button>
+                <a
+                  href={whatsappChatUrl(g.phone ?? "", text)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-center text-[13px] font-semibold text-[var(--ink)]/65 underline underline-offset-2"
+                >
+                  Open WhatsApp again
+                </a>
+              </>
+            ) : (
+              <a
+                href={whatsappChatUrl(g.phone ?? "", text)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => void open(g)}
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--whatsapp)] px-4 text-[15px] font-semibold text-white transition hover:opacity-90 active:scale-[0.98]"
+              >
+                <WhatsappLogo size={20} weight="fill" />
+                Open WhatsApp for {g.name.split(/\s+/)[0]}
+              </a>
+            )}
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}

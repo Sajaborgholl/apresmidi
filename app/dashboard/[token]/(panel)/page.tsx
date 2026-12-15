@@ -41,7 +41,7 @@ export default async function DashboardOverviewPage({
   const s = summarizeGuests(guests);
   // How the host invites (Guests tab): personal links, one shared link, or
   // not chosen yet. The next step, checklist and figures follow it.
-  const { mode } = await getInviteMode(invite.id, guests.length);
+  const { mode, code } = await getInviteMode(invite.id, guests.length);
   const shared = mode === "shared";
   const base = `/dashboard/${token}`;
   const notSent = guests.filter(notYetInvited);
@@ -78,7 +78,7 @@ export default async function DashboardOverviewPage({
     : !mode
       ? {
           title: "Choose how to invite",
-          text: "With each guest's name on their invitation, or one link for everyone. Pick what suits your event.",
+          text: "Send each guest their own invitation and see who replies, or share one link yourself. Pick what suits your event.",
           cta: "Choose",
           href: `${base}/guests`,
           icon: <ArrowRight size={16} weight="bold" />,
@@ -99,7 +99,7 @@ export default async function DashboardOverviewPage({
       : notSent.length > 0
         ? {
             title: `Send your invitation${notSent.length === 1 ? "" : "s"}`,
-            text: `${notSent.length} guest${notSent.length === 1 ? " hasn't" : "s haven't"} received their invitation yet. They'll get it on WhatsApp.`,
+            text: `${notSent.length} guest${notSent.length === 1 ? " hasn't" : "s haven't"} received their invitation yet. We can send it on WhatsApp, or you can from your own phone.`,
             cta: `Send to ${notSent.length}`,
             href: `${base}/guests?send=invite`,
             icon: <PaperPlaneTilt size={16} weight="bold" />,
@@ -107,7 +107,7 @@ export default async function DashboardOverviewPage({
         : remindable.length > 0
           ? {
               title: `${remindable.length} guest${remindable.length === 1 ? " hasn't" : "s haven't"} replied`,
-              text: "Send a gentle reminder on WhatsApp. Each guest gets at most one a day.",
+              text: "Send a gentle reminder on WhatsApp, from us or from your own phone.",
               cta: "Send reminders",
               href: `${base}/guests?send=reminder`,
               icon: <BellRinging size={16} weight="bold" />,
@@ -200,8 +200,14 @@ export default async function DashboardOverviewPage({
           <>
             {/* Secondary on purpose: the "Next step" card below holds this
                 page's one primary action. */}
-            <Button href={`/i/${invite.slug}`} external variant="ghost" icon={<ArrowSquareOut size={15} />}>
-              View invitation
+            {/* What a guest really gets (a demo: nothing saves). */}
+            <Button
+              href={shared && code ? `/i/${invite.slug}/r/${code}?host=1` : `/i/${invite.slug}?sample=1`}
+              external
+              variant="ghost"
+              icon={<ArrowSquareOut size={15} />}
+            >
+              {shared ? "Preview your link" : "Preview a guest's invitation"}
             </Button>
             <Button href={`${base}/edit`} icon={<PencilSimple size={15} />}>
               Edit invitation

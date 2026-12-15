@@ -8,13 +8,15 @@ import {
   ChatCircleText,
   Check,
   Checks,
-  Copy,
+  CheckSquare,
   DownloadSimple,
+  Eye,
   LinkSimple,
   MagnifyingGlass,
   PaperPlaneTilt,
   PencilSimple,
   Plus,
+  ShareNetwork,
   StopCircle,
   Trash,
   UsersThree,
@@ -22,11 +24,14 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { formatPhone } from "@/lib/guestRules";
-import { deleteGuest, deleteGuests, updateGuest } from "../guestActions";
-import { canRemind, notYetInvited, relativeTime, type DashboardGuest, type SendingState } from "../_lib/format";
+import { deleteGuest, deleteGuests, markSelfSent, updateGuest } from "../guestActions";
+import { canRemind, inviteState, notYetInvited, relativeTime, type DashboardGuest, type SendingState } from "../_lib/format";
 import { downloadCsv, sheetText } from "../_lib/csv";
 import AddGuestsSheet from "./AddGuestsSheet";
 import GuestForm from "./GuestForm";
+import GuestShareSheet, { type ShareContext } from "./GuestShareSheet";
+import GuidedSendSheet, { type GuidedKind } from "./GuidedSendSheet";
+import RecordReplySheet from "./RecordReplySheet";
 import SendSheet, { ConsentSheet, type SendMode } from "./SendSheet";
 import { Avatar, Badge, Button, EmptyState, PageHeader, ReplyBadge } from "./ui";
 import { Menu, Segmented, Sheet, ToastView, useConfirm, useToast, type MenuItem } from "./ui-client";
@@ -38,9 +43,9 @@ type Sort = "added" | "name" | "reply";
 // Why a WhatsApp message didn't arrive, in words a host can act on. Meta's
 // raw reason is kept in the badge's tooltip; these cover the usual codes.
 function deliveryHint(error: string | null): string {
-  if (error?.includes("131026")) return "This number may not be on WhatsApp. Check it, or copy their link and send it yourself.";
-  if (error?.includes("131049")) return "WhatsApp held it back to avoid sending too much. Try again tomorrow.";
-  return "WhatsApp couldn't deliver it. Check the number, or copy their link and send it yourself.";
+  if (error?.includes("131026")) return "This number may not be on WhatsApp. Check it, or tap Send again to send it another way.";
+  if (error?.includes("131049")) return "WhatsApp held it back to avoid sending too much. Try again tomorrow, or send it another way.";
+  return "WhatsApp couldn't deliver it. Check the number, or tap Send again to send it another way.";
 }
 export type OpenSheet = "add" | SendMode | null;
 
@@ -48,6 +53,18 @@ export type OpenSheet = "add" | SendMode | null;
 // WhatsApp's own ticks, so it never looks like the (filled) reply badge.
 function DeliveryBadge({ guest }: { guest: DashboardGuest }) {
   const d = guest.delivery;
+  // The host sent it themselves, or the guest opened it however it reached them.
+  if (inviteState(guest) === "sent_self") {
+    return guest.self_sent_at ? (
+      <Badge tone="outline" icon={<PaperPlaneTilt size={12} weight="bold" />}>
+        Sent by you
+      </Badge>
+    ) : (
+      <Badge tone="outline" icon={<Eye size={12} weight="bold" />}>
+        Opened
+      </Badge>
+    );
+  }
   // Replied through the shared link: nothing was sent to them.
   if (!d && guest.source === "link") return <Badge tone="outline" icon={<LinkSimple size={12} weight="bold" />}>Shared link</Badge>;
   if (!d) return <Badge tone="outline">Not sent</Badge>;
@@ -92,8 +109,9 @@ function status(g: DashboardGuest): Filter {
 }
 
 function activityLine(g: DashboardGuest) {
-  if (g.reply) return `${g.reply.changed ? "Changed" : "Replied"} ${relativeTime(g.reply.replied_at)}`;
+  if (g.reply) return `${g.reply.recorded_by_host ? "Recorded by you" : g.reply.changed ? "Changed" : "Replied"} ${relativeTime(g.reply.replied_at)}`;
   if (g.first_opened_at) return `Opened ${relativeTime(g.last_opened_at ?? g.first_opened_at)}`;
+  if (g.self_sent_at) return `Sent by you ${relativeTime(g.self_sent_at)}`;
   if (g.delivery && g.delivery.status !== "failed" && g.delivery.status !== "cancelled") return `Sent ${relativeTime(g.delivery.at)}`;
   return `Added ${relativeTime(g.created_at)}`;
 }
@@ -108,6 +126,9 @@ export default function GuestList({
   subtitle,
   initialSheet,
   modeBar,
+  shareMessage,
+  replyBy,
+  closedReason,
 }: {
   token: string;
   guests: DashboardGuest[];
@@ -121,12 +142,23 @@ export default function GuestList({
   initialSheet: OpenSheet;
   // "Inviting: … · Change", under the title.
   modeBar?: ReactNode;
+  // The host's own invitation text for sending it themselves (null: default).
+  shareMessage: string | null;
+  replyBy: string | null;
+  // Why nothing more can be sent (deadline or event passed), or null.
+  closedReason: string | null;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<OpenSheet>(initialSheet);
   const [editing, setEditing] = useState<DashboardGuest | null>(null);
   const [openNote, setOpenNote] = useState<string | null>(null);
+  // The guest whose Share panel is open.
+  const [sharing, setSharing] = useState<string | null>(null);
+  // Sending from the host's own WhatsApp, one guest after another.
+  const [guided, setGuided] = useState<{ guests: DashboardGuest[]; kind: GuidedKind } | null>(null);
+  // The guest whose reply the host is writing down.
+  const [recording, setRecording] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<Sort>("added");
   const { toast, show: say, dismiss } = useToast();
@@ -183,15 +215,6 @@ export default function GuestList({
       }
       return next;
     });
-
-  async function copyLink(g: DashboardGuest) {
-    try {
-      await navigator.clipboard.writeText(linkBase + g.token);
-      say(`${g.name}'s personal link was copied.`);
-    } catch {
-      say("Couldn't copy: your browser blocked it.", true);
-    }
-  }
 
   async function remove(g: DashboardGuest) {
     const ok = await confirm({
@@ -251,52 +274,75 @@ export default function GuestList({
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const selectedRemindable = selectedGuests.filter(canRemind).length;
 
-  // The one action that fits where this guest stands; the rest are in "⋯".
+  // One button per guest, named for what they need next; it opens their
+  // Share panel with every way to send. View, edit and remove are in "⋯".
   function rowAction(g: DashboardGuest) {
-    const d = g.delivery;
-    if (d && (d.status === "queued" || d.status === "sending")) return null;
+    const state = inviteState(g);
+    if (state === "sending") return null;
+    const open = () => setSharing(g.id);
     if (notYetInvited(g)) {
-      const send = (
-        <Button size="sm" variant="secondary" disabled={sender.pending} onClick={() => sender.send([g.id])} icon={<PaperPlaneTilt size={14} />}>
-          {d?.status === "failed" ? "Retry" : "Send"}
-        </Button>
-      );
-      // Didn't arrive: the host can also send the link themselves.
-      if (d?.status !== "failed") return send;
       return (
-        <span className="inline-flex items-center gap-1">
-          <Button size="sm" variant="ghost" onClick={() => copyLink(g)} icon={<Copy size={14} />}>
-            Copy link
-          </Button>
-          {send}
-        </span>
+        <Button size="sm" variant="secondary" onClick={open} icon={<PaperPlaneTilt size={14} />}>
+          {state === "failed" ? "Send again" : "Send"}
+        </Button>
       );
     }
     if (canRemind(g)) {
       return (
-        <Button size="sm" variant="ghost" disabled={sender.pending} onClick={() => sender.remind([g.id])} icon={<BellRinging size={14} />}>
+        <Button size="sm" variant="ghost" onClick={open} icon={<BellRinging size={14} />}>
           Remind
         </Button>
       );
     }
-    return null;
+    return (
+      <Button size="sm" variant="ghost" onClick={open} icon={<ShareNetwork size={14} />}>
+        Share
+      </Button>
+    );
   }
 
   function menuItems(g: DashboardGuest): MenuItem[] {
     // "?host=1" so the host looking doesn't count as the guest opening it.
-    const items: MenuItem[] = [
+    return [
+      { label: "Send or share…", icon: <PaperPlaneTilt size={16} />, onSelect: () => setSharing(g.id) },
       { label: "View their invitation", icon: <ArrowSquareOut size={16} />, href: `${viewBase}${g.token}?host=1` },
-      { label: "Copy personal link", icon: <Copy size={16} />, onSelect: () => copyLink(g) },
-    ];
-    if (g.phone && !notYetInvited(g) && g.delivery?.status !== "queued" && g.delivery?.status !== "sending") {
-      items.push({ label: "Send invitation again", icon: <PaperPlaneTilt size={16} />, onSelect: () => sender.send([g.id]) });
-    }
-    items.push(
+      { label: g.reply ? "Change their reply" : "Record their reply", icon: <CheckSquare size={16} />, onSelect: () => setRecording(g.id) },
       { label: "Edit guest", icon: <PencilSimple size={16} />, onSelect: () => setEditing(g) },
-      { label: "Remove guest", icon: <Trash size={16} />, onSelect: () => remove(g), danger: true }
-    );
-    return items;
+      { label: "Remove guest", icon: <Trash size={16} />, onSelect: () => remove(g), danger: true },
+    ];
   }
+
+  // The selection bar's "Mark as sent": for links the host already sent
+  // outside the app (by hand, before using the dashboard…).
+  async function markSelectedSent() {
+    const ids = selectedGuests.filter(notYetInvited).map((g) => g.id);
+    if (ids.length === 0) return say("Those guests already have their invitation.", true);
+    const r = await markSelfSent(token, ids);
+    if ("error" in r) return say(r.error, true);
+    router.refresh();
+    setSelected(new Set());
+    say(`${r.marked} guest${r.marked === 1 ? " is" : "s are"} marked as sent by you.`, {
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const u = await markSelfSent(token, ids, false);
+          if ("error" in u) return say(u.error, true);
+          router.refresh();
+        },
+      },
+    });
+  }
+
+  const shareCtx: ShareContext = {
+    token,
+    linkBase,
+    event: { ...event, replyBy },
+    shareMessage,
+    closedReason,
+  };
+  const sharingGuest = sharing ? guests.find((g) => g.id === sharing) ?? null : null;
+  const recordingGuest = recording ? guests.find((g) => g.id === recording) ?? null : null;
+  const selectedUnsent = selectedGuests.filter(notYetInvited).length;
 
   return (
     <>
@@ -309,7 +355,7 @@ export default function GuestList({
               Add guests
             </Button>
             <Button variant="primary" onClick={() => setSheet("invite")} disabled={guests.length === 0} icon={<PaperPlaneTilt size={15} />}>
-              Send on WhatsApp
+              Send invitations
             </Button>
           </>
         }
@@ -530,6 +576,16 @@ export default function GuestList({
               <PaperPlaneTilt size={14} />
               Send invitation
             </button>
+            {selectedUnsent > 0 && (
+              <button
+                type="button"
+                onClick={() => void markSelectedSent()}
+                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[var(--cream)] transition hover:bg-white/10"
+              >
+                <Check size={14} weight="bold" />
+                Mark as sent
+              </button>
+            )}
             {selectedRemindable > 0 && (
               <button
                 type="button"
@@ -570,7 +626,7 @@ export default function GuestList({
       )}
 
       {/* ---------- Panels ---------- */}
-      {sheet === "add" && <AddGuestsSheet open onClose={() => setSheet(null)} token={token} say={say} />}
+      {sheet === "add" && <AddGuestsSheet open onClose={() => setSheet(null)} token={token} say={say} onSendInvites={() => setSheet("invite")} />}
       {sheet !== null && sheet !== "add" && (
         <SendSheet
           key={sheet}
@@ -582,8 +638,17 @@ export default function GuestList({
           selected={selected}
           event={event}
           linkBase={linkBase}
+          ctx={shareCtx}
+          onGuided={(list, kind) => {
+            setSheet(null);
+            setSelected(new Set());
+            setGuided({ guests: list, kind });
+          }}
         />
       )}
+      {recordingGuest && <RecordReplySheet token={token} guest={recordingGuest} say={say} onClose={() => setRecording(null)} />}
+      {guided && <GuidedSendSheet guests={guided.guests} kind={guided.kind} ctx={shareCtx} say={say} onClose={() => setGuided(null)} />}
+      {sharingGuest && <GuestShareSheet guest={sharingGuest} ctx={shareCtx} sender={sender} say={say} onClose={() => setSharing(null)} />}
       <ConsentSheet sender={sender} />
       {confirmElement}
       {editing && (

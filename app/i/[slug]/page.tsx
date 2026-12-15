@@ -10,25 +10,35 @@ export const dynamic = "force-dynamic";
 // you received" instead of a form. Demo invitations
 // (homepage, template pages) show a sample guest so visitors see the
 // personal RSVP; their replies aren't saved.
+//
+// ?sample=1 (the host's dashboard previews): the same sample guest, with a
+// stand-in name, so the host sees what a guest's personal invitation looks
+// like. Nothing a sample guest does is saved, so anyone may use it.
 export default async function InvitePage({
   params,
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ embed?: string }>;
+  searchParams: Promise<{ embed?: string; sample?: string }>;
 }) {
   const { slug } = await params;
   // ?embed=1: this page is a preview inside another page (HeroPreview, the
   // dashboard's phone) — see TemplateEntry.component in the registry.
-  const embedded = (await searchParams).embed === "1";
+  const query = await searchParams;
+  const embedded = query.embed === "1";
   const { invite, template } = await loadPublicInvite(slug);
+  const guest = invite.is_demo
+    ? SAMPLE_GUEST
+    : query.sample === "1"
+      ? { ...SAMPLE_GUEST, name: "Guest Name", seats: 2, replyBy: invite.reply_by ?? null }
+      : null;
 
   return (
     <InvitePageBody
       invite={invite}
       template={template}
       embedded={embedded}
-      guest={invite.is_demo ? SAMPLE_GUEST : null}
+      guest={guest}
     />
   );
 }

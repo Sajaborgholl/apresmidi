@@ -13,7 +13,7 @@ export const getDashboardInvite = cache(async (token: string): Promise<Dashboard
   const { data: invite } = await getSupabaseAdmin()
     .from("invites")
     .select(
-      "id, slug, host_names, event_date, venue_name, venue_map_url, dress_code, guest_message, highlights, reply_by, photo_urls, paid_at, status, templates(slug, name, category)"
+      "id, slug, host_names, event_date, venue_name, venue_map_url, dress_code, guest_message, highlights, reply_by, photo_urls, paid_at, status, share_message, templates(slug, name, category)"
     )
     .eq("dashboard_token", token)
     .maybeSingle();
@@ -43,6 +43,7 @@ export const getDashboardInvite = cache(async (token: string): Promise<Dashboard
     photo_urls: invite.photo_urls,
     paid_at: invite.paid_at,
     template,
+    share_message: invite.share_message ?? null,
   };
 });
 
@@ -53,12 +54,12 @@ export const getDashboardGuests = cache(async (inviteId: string): Promise<Dashbo
   const [{ data: guests }, { data: replies }, { data: messages }] = await Promise.all([
     supabaseAdmin
       .from("guests")
-      .select("id, name, phone, seats, token, source, first_opened_at, last_opened_at, open_count, created_at")
+      .select("id, name, phone, seats, token, source, first_opened_at, last_opened_at, open_count, created_at, self_sent_at")
       .eq("invite_id", inviteId)
       .order("created_at", { ascending: true }),
     supabaseAdmin
       .from("rsvps")
-      .select("guest_id, attending, guest_count, message, created_at, updated_at")
+      .select("guest_id, attending, guest_count, message, created_at, updated_at, recorded_by_host")
       .eq("invite_id", inviteId)
       .not("guest_id", "is", null),
     // Newest first, so the first one seen per guest is their latest.
@@ -99,6 +100,7 @@ export const getDashboardGuests = cache(async (inviteId: string): Promise<Dashbo
             message: r.message ?? null,
             replied_at: r.updated_at ?? r.created_at,
             changed: Boolean(r.updated_at),
+            recorded_by_host: Boolean(r.recorded_by_host),
           }
         : null,
     };

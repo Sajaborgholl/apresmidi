@@ -122,11 +122,19 @@ export function useGuestRsvp(guest: InviteGuest | null | undefined) {
     }
     setLoading(true);
     setError("");
-    const result =
-      needsName && openCode
-        ? await submitOpenRsvp({ code: openCode, name, ...reply })
-        : await submitGuestRsvp({ token: joinedToken ?? guest.token, ...reply });
-    setLoading(false);
+    let result: Awaited<ReturnType<typeof submitOpenRsvp>>;
+    try {
+      result =
+        needsName && openCode
+          ? await submitOpenRsvp({ code: openCode, name, ...reply })
+          : await submitGuestRsvp({ token: joinedToken ?? guest.token, ...reply });
+    } catch {
+      // No connection, or the server didn't answer: never leave the button
+      // stuck on "Sending…".
+      result = { error: "Something went wrong — please check your connection and try again." };
+    } finally {
+      setLoading(false);
+    }
     if (result.error) {
       setError(result.error);
       return;
@@ -206,7 +214,7 @@ export function seatsLine(seats: number): string {
 }
 
 export function replySummary(reply: GuestReply): string {
-  if (!reply.attending) return "You've let them know you can't make it.";
+  if (!reply.attending) return "You've replied that you can't make it.";
   return reply.guest_count === 1 ? "You're coming." : `You're coming, ${reply.guest_count} of you.`;
 }
 
@@ -222,7 +230,16 @@ export function GuestWelcome({
   className: string;
   parts?: { dear?: string; seats?: string };
 }) {
-  if (!guest?.name) return null;
+  if (!guest) return null;
+  // The shared link has no name to greet, but its guests still need the deadline.
+  if (!guest.name) {
+    if (!guest.open || !guest.replyBy || guest.closed || guest.reply) return null;
+    return (
+      <div className={className}>
+        <p className={parts.seats}>Please reply by {formatReplyBy(guest.replyBy)}</p>
+      </div>
+    );
+  }
   return (
     <div className={className}>
       <p className={parts.dear}>Dear {guest.name},</p>
@@ -349,7 +366,7 @@ export function RsvpNoteField({
 export function RsvpByInvitationNote({ className, closed }: { className: string; closed?: boolean }) {
   return (
     <p className={className}>
-      {closed ? "Replies have closed." : "Please RSVP through the invitation link you received."}
+      {closed ? "Replies have closed." : "To reply, use the personal invitation link the hosts sent you."}
     </p>
   );
 }

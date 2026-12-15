@@ -1,17 +1,16 @@
 import "server-only";
 import { randomBytes } from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { MAX_SEATS_PER_GUEST, type InviteGuest } from "@/lib/guestRules";
+import { isGuestToken, MAX_SEATS_PER_GUEST, type InviteGuest } from "@/lib/guestRules";
 
 // A guest's personal-link secret: 128 random bits, base64url (22 chars).
 export function newGuestToken(): string {
   return randomBytes(16).toString("base64url");
 }
 
-// Only well-formed tokens reach the database.
-export function isGuestToken(token: unknown): token is string {
-  return typeof token === "string" && /^[A-Za-z0-9_-]{22}$/.test(token);
-}
+// Only well-formed tokens reach the database (the check lives in
+// lib/guestRules.ts, so browser code can use it too).
+export { isGuestToken };
 
 // The guest behind a personal link, with their reply, as a template needs
 // it. Null if the token is unknown or belongs to another invite, so a token

@@ -17,7 +17,7 @@ import { parseWallClock, wallClockDate } from "@/lib/calendar";
 import type { InviteGuest } from "@/lib/guestRules";
 import { useHydrated } from "@/lib/useHydrated";
 import SaveTheDate from "./SaveTheDate";
-import { RsvpByInvitationNote, RsvpNameField, seatsLine, useGuestRsvp } from "./guestRsvp";
+import { replySummary, RsvpByInvitationNote, RsvpNameField, seatsLine, useGuestRsvp } from "./guestRsvp";
 
 // Sultan & Jana's wedding: a private, one-off design (not in the gallery,
 // can't be ordered: `private` in the registry). Their invite is created by
@@ -774,7 +774,8 @@ export default function WeddingSultanJana({
 
   function send(e: FormEvent) {
     e.preventDefault();
-    if (!preAnswer) {
+    // Only asked of guests who are coming to the wedding.
+    if (rsvp.attending === true && !preAnswer) {
       setPreError("Please tell us if you're coming to the pre-wedding.");
       return;
     }
@@ -838,7 +839,7 @@ export default function WeddingSultanJana({
   const reply = (
     <div className="sj-card sj-card-rsvp">
       <h2>Kindly reply</h2>
-      {replyBy && <p className="sj-muted">Please reply by {replyBy}.</p>}
+      {replyBy && !rsvp.saved && !rsvp.closedNoReply && <p className="sj-muted">Please reply by {replyBy}.</p>}
       {guest?.name && (
         <p className="sj-welcome">
           Dear {guest.name} · {seatsLine(guest.seats).toLowerCase()}
@@ -854,6 +855,7 @@ export default function WeddingSultanJana({
               : `We'll miss you${rsvp.toName}. Thank you for letting us know.`}
             {rsvp.saved.attending && rsvp.saved.message === PRE_YES ? " See you at the pre-wedding too!" : ""}
           </p>
+          {rsvp.saved.attending && <p className="sj-muted">{replySummary(rsvp.saved)}</p>}
           {rsvp.canChange && (
             <button type="button" className="sj-btn sj-btn-ghost sj-again" onClick={rsvp.edit}>
               Change my reply
@@ -888,7 +890,7 @@ export default function WeddingSultanJana({
             </button>
           </div>
           <div className="sj-pre-q" role="group" aria-label="Coming to the pre-wedding?">
-            <span className="sj-label">Coming to the pre-wedding?</span>
+            <span className="sj-label">Coming to the pre-wedding?{rsvp.attending === false ? " (optional)" : ""}</span>
             <div className="sj-toggle-row">
               {(["yes", "no"] as const).map((a) => (
                 <button
@@ -921,7 +923,11 @@ export default function WeddingSultanJana({
               />
             </label>
           )}
-          {(preError || rsvp.error) && <p className="sj-error">{preError || rsvp.error}</p>}
+          {(preError || rsvp.error) && (
+            <p className="sj-error" role="alert">
+              {preError || rsvp.error}
+            </p>
+          )}
           <button type="submit" className="sj-btn" disabled={rsvp.loading || !rsvp.ready}>
             {rsvp.loading ? "Sending…" : rsvp.changing ? "Update reply" : "Send reply"}
           </button>

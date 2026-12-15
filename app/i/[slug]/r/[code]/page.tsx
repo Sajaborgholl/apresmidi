@@ -33,14 +33,17 @@ export default async function SharedReplyPage({
   searchParams,
 }: {
   params: Params;
-  searchParams: Promise<{ host?: string }>;
+  searchParams: Promise<{ host?: string; embed?: string }>;
 }) {
   const { slug, code } = await params;
   // The host previewing from their dashboard: the form works as a demo.
-  const hostPreview = (await searchParams).host === "1";
+  const query = await searchParams;
+  const hostPreview = query.host === "1";
+  // ?embed=1: inside the dashboard's phone preview (no preview banner there).
+  const embedded = query.embed === "1";
   const { invite, template } = await loadPublicInvite(slug);
   const open = !invite.is_demo && (await isOpenLink(invite.id, code));
-  if (!open) return <InvitePageBody invite={invite} template={template} embedded={false} guest={null} />;
+  if (!open) return <InvitePageBody invite={invite} template={template} embedded={embedded} guest={null} />;
 
   const closed = repliesClosed(invite.event_date, invite.reply_by);
 
@@ -51,7 +54,7 @@ export default async function SharedReplyPage({
       <InvitePageBody
         invite={invite}
         template={template}
-        embedded={false}
+        embedded={embedded}
         guest={{
           token: "open",
           name: "",
@@ -63,7 +66,7 @@ export default async function SharedReplyPage({
           demo: hostPreview || undefined,
         }}
       />
-      {hostPreview && (
+      {hostPreview && !embedded && (
         <div
           role="status"
           style={{

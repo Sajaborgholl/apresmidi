@@ -2,14 +2,15 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowsClockwise, Check, CheckCircle, LinkSimple, Minus, Plus, UserCircle } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarBlank, Check, CheckCircle, LinkSimple, Minus, Plus, UserCircle } from "@phosphor-icons/react";
 import { setInviteMode, type InviteMode } from "../actions";
 import { Button } from "./ui";
 import { Sheet } from "./ui-client";
 
 // How the host invites, chosen once in the Guests tab (and changeable):
-//   personal — "With each guest's name": a personal link per guest
-//   shared   — "One link for everyone": guests write their name and how
+//   personal — "Send each guest their own invitation": a personal link per
+//              guest, sent by Après-midi or by the host, tracked
+//   shared   — "Share one link yourself": guests write their name and how
 //              many are coming
 // InviteModeChooser is the first-visit choice; InviteModeBar sits under the
 // page title afterwards, with a "Change" that explains what switching does.
@@ -20,26 +21,33 @@ const OPTIONS: {
   kicker: string;
   points: string[];
   note: string;
+  bestFor: string;
 }[] = [
   {
     mode: "personal",
-    title: "With each guest's name",
-    kicker: "Personal invitations",
-    points: ["Each guest sees their own name", "You choose how many seats each guest gets", "We send it on WhatsApp, with reminders"],
-    note: "You add each guest with their WhatsApp number.",
+    title: "Send each guest their own invitation",
+    kicker: "We send it on WhatsApp, or you do",
+    points: [
+      "Each guest sees their name and their seats",
+      "See who opened it and who replied",
+      "Remind the ones who haven't replied",
+    ],
+    note: "Needs each guest's WhatsApp number. Add them one by one, from your contacts or from Excel.",
+    bestFor: "Weddings, dinners, anything with seats",
   },
   {
     mode: "shared",
-    title: "One link for everyone",
-    kicker: "Without names",
-    points: ["Share it yourself in any chat or group", "Guests write their name and how many are coming", "Ready right away, nothing to add"],
-    note: "Anyone with the link can reply.",
+    title: "Share one link yourself",
+    kicker: "No guest list needed",
+    points: ["Post it in any chat, group or story", "Guests write their name and how many are coming", "Ready right away"],
+    note: "We can't tell who got it, so there are no reminders, and anyone with the link can reply.",
+    bestFor: "Casual parties and big groups",
   },
 ];
 
 export const MODE_LABEL: Record<InviteMode, string> = {
-  personal: "With each guest's name",
-  shared: "One link for everyone",
+  personal: "Personal invitations",
+  shared: "One shared link",
 };
 
 // A tiny picture of what the guest sees with each option.
@@ -132,7 +140,12 @@ export default function InviteModeChooser({ token }: { token: string }) {
                   </li>
                 ))}
               </ul>
-              <span className="mt-auto text-[13px] text-[var(--ink)]/60">{o.note}</span>
+              <span className="mt-auto flex flex-col gap-2">
+                <span className="text-[13px] leading-snug text-[var(--ink)]/60">{o.note}</span>
+                <span className="self-start rounded-full bg-black/[0.05] px-2.5 py-1 text-[12px] font-semibold text-[var(--ink)]/75">
+                  Best for: {o.bestFor}
+                </span>
+              </span>
             </label>
           );
         })}
@@ -158,15 +171,19 @@ export default function InviteModeChooser({ token }: { token: string }) {
   );
 }
 
-// "Inviting: With each guest's name · Change", under the Guests title.
+// "Inviting: Personal invitations · Change", under the Guests title.
 export function InviteModeBar({
   token,
   mode,
   personalGuests,
   linkReplies,
+  deadline,
 }: {
   token: string;
   mode: InviteMode;
+  // "Replies close Friday, March 5 · Change" (or "No reply deadline · Set
+  // one"), linking to the Invitation tab's deadline card.
+  deadline: { text: string; cta: string; href: string; closed?: boolean };
   // Guests added by the host, and replies that came through the shared link:
   // what switching keeps (and the confirmation says so).
   personalGuests: number;
@@ -182,6 +199,7 @@ export function InviteModeBar({
       ? [
           "You'll get one link to share in your own chats and groups.",
           "Guests write their name and how many are coming.",
+          "We can't tell who got the link, so there are no reminders.",
           personalGuests > 0 &&
             `Your ${personalGuests} guest${personalGuests === 1 ? " keeps their" : "s keep their"} personal link, and any replies stay in your list.`,
         ]
@@ -202,14 +220,21 @@ export function InviteModeBar({
         <Button size="sm" variant="ghost" onClick={() => setConfirming(true)} icon={<ArrowsClockwise size={14} />}>
           Change
         </Button>
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--line)] pt-2.5">
+          <CalendarBlank size={20} className="shrink-0 text-[var(--ink)]/60" />
+          <p className={`mr-auto text-[14px] ${deadline.closed ? "font-semibold text-[var(--danger)]" : "text-[var(--ink)]/70"}`}>{deadline.text}</p>
+          <Button size="sm" variant="ghost" href={deadline.href}>
+            {deadline.cta}
+          </Button>
+        </div>
       </div>
 
       {confirming && (
         <Sheet
           open
           onClose={() => setConfirming(false)}
-          title={`Switch to ${next === "shared" ? "one link for everyone" : "personal invitations"}?`}
-          description={next === "shared" ? "Invite without names." : "Invite with each guest's name."}
+          title={`Switch to ${next === "shared" ? "one shared link" : "personal invitations"}?`}
+          description={next === "shared" ? "Share one link yourself, no guest list." : "Send each guest their own invitation."}
           footer={
             <>
               <Button onClick={() => setConfirming(false)}>Cancel</Button>

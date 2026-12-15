@@ -4,7 +4,16 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rateLimit";
 import { newGuestToken } from "@/lib/guests";
-import { checkGuest, MAX_GUESTS_PER_INVITE, type GuestInput } from "@/lib/guestRules";
+import {
+  checkGuest,
+  cleanGuestName,
+  MAX_GUESTS_PER_INVITE,
+  MAX_RSVP_MESSAGE_LENGTH,
+  MAX_SEATS_PER_GUEST,
+  type GuestInput,
+} from "@/lib/guestRules";
+import { saveGuestReply } from "@/lib/saveReply";
+import { MAX_LENGTH } from "@/lib/validation";
 
 // The host's guest list. Like every dashboard action, authorized by the
 // dashboard_token alone and only for live invites; every input is re-checked
@@ -145,9 +154,11 @@ export async function updateGuest(token: string, guestId: string, raw: Partial<G
   if ("error" in checked) return { error: checked.error };
   const phone = checked.guest.phone || null;
 
+  // A new number hasn't been sent anything yet, by anyone.
+  const numberChanged = Boolean(before?.phone) && before?.phone !== phone;
   const { data: guest, error } = await supabaseAdmin
     .from("guests")
-    .update({ ...checked.guest, phone })
+    .update({ ...checked.guest, phone, ...(numberChanged ? { self_sent_at: null } : {}) })
     .eq("id", String(guestId))
     .eq("invite_id", inviteId)
     .select("id")
@@ -189,6 +200,111 @@ export async function updateGuest(token: string, guestId: string, raw: Partial<G
 
   done(token);
   return { ok: true, note: notes.length ? notes.join(" ") : undefined };
+}
+
+// The host sent these guests their personal link themselves (their own
+// WhatsApp, the share menu, a copied link) — or, with `sent: false`, takes
+// that back (Undo). Only guests with a link of their own (not shared-link
+// replies) and on this invite.
+export async function markSelfSent(
+  token: string,
+  guestIds: string[],
+  sent = true
+): Promise<{ error: string } | { ok: true; marked: number }> {
+  const inviteId = await liveInviteId(token);
+  if (!inviteId) return { error: NOT_AVAILABLE };
+  if (!(await allowed(token))) return { error: TOO_FAST };
+  const ids = Array.isArray(guestIds) ? [...new Set(guestIds.map(String))].slice(0, MAX_GUESTS_PER_INVITE) : [];
+  if (ids.length === 0) return { error: "Choose at least one guest." };
+
+  const { data, error } = await getSupabaseAdmin()
+    .from("guests")
+    .update({ self_sent_at: sent ? new Date().toISOString() : null })
+    .eq("invite_id", inviteId)
+    .in("id", ids)
+    .select("id");
+  if (error) {
+    console.error("markSelfSent: failed", error);
+    return { error: "Couldn't save that — please try again." };
+  }
+  done(token);
+  return { ok: true, marked: data?.length ?? 0 };
+}
+
+export type RecordedReply = { attending: boolean; guest_count: number; message?: string | null };
+
+// The reply as the host heard it, checked like a guest's own: a "yes" is at
+// least 1 and at most the guest's seats (any number up to the maximum for
+// someone from the shared link); a "no" is 0.
+function cleanReply(input: RecordedReply, cap: number) {
+  const attending = input?.attending === true;
+  const requested = Math.floor(Number(input?.guest_count));
+  return {
+    attending,
+    guest_count: attending ? Math.min(cap, Math.max(1, Number.isFinite(requested) ? requested : 1)) : 0,
+    message: String(input?.message ?? "").trim().slice(0, MAX_RSVP_MESSAGE_LENGTH) || null,
+  };
+}
+
+// The host records a guest's reply they got by phone or in person (or
+// changes it). Shown as "Recorded by you"; if the guest later replies
+// through their link, theirs replaces it.
+export async function recordReply(token: string, guestId: string, input: RecordedReply): Promise<GuestActionResult> {
+  const inviteId = await liveInviteId(token);
+  if (!inviteId) return { error: NOT_AVAILABLE };
+  if (!(await allowed(token))) return { error: TOO_FAST };
+
+  const supabaseAdmin = getSupabaseAdmin();
+  const { data: guest } = await supabaseAdmin
+    .from("guests")
+    .select("id, invite_id, name, seats, source")
+    .eq("id", String(guestId))
+    .eq("invite_id", inviteId)
+    .maybeSingle();
+  if (!guest) return { error: "This guest isn't on your list anymore." };
+
+  const fromLink = guest.source === "link";
+  const reply = cleanReply(input, fromLink ? MAX_SEATS_PER_GUEST : guest.seats);
+  if (!(await saveGuestReply(guest, reply, true))) return { error: "Couldn't save their reply — please try again." };
+  // Someone from the shared link has as many seats as they're bringing.
+  if (fromLink) await supabaseAdmin.from("guests").update({ seats: Math.max(1, reply.guest_count) }).eq("id", guest.id);
+  done(token);
+  return { ok: true };
+}
+
+// The shared link's "Add a reply": someone who answered the host directly
+// instead of through the link. Added like a link reply (no number, seats =
+// how many are coming), marked as recorded by the host.
+export async function addRecordedReply(token: string, input: RecordedReply & { name: string }): Promise<GuestActionResult> {
+  const inviteId = await liveInviteId(token);
+  if (!inviteId) return { error: NOT_AVAILABLE };
+  if (!(await allowed(token))) return { error: TOO_FAST };
+
+  const name = cleanGuestName(input?.name);
+  if (!name) return { error: "Please write their name." };
+  if (name.length > MAX_LENGTH.personName) return { error: `Please keep the name under ${MAX_LENGTH.personName} characters.` };
+  if ((await guestCount(inviteId)) >= MAX_GUESTS_PER_INVITE) {
+    return { error: `Your list is full (${MAX_GUESTS_PER_INVITE} guests).` };
+  }
+
+  const reply = cleanReply(input, MAX_SEATS_PER_GUEST);
+  const supabaseAdmin = getSupabaseAdmin();
+  const { data: guest, error } = await supabaseAdmin
+    .from("guests")
+    .insert({ invite_id: inviteId, name, phone: null, seats: Math.max(1, reply.guest_count), token: newGuestToken(), source: "link" })
+    .select("id, invite_id, name")
+    .single();
+  if (error || !guest) {
+    console.error("addRecordedReply: guest insert failed", error);
+    return { error: "Couldn't add this reply — please try again." };
+  }
+  if (!(await saveGuestReply(guest, reply, true))) {
+    // Don't leave a guest with no reply behind.
+    await supabaseAdmin.from("guests").delete().eq("id", guest.id);
+    return { error: "Couldn't add this reply — please try again." };
+  }
+  done(token);
+  return { ok: true };
 }
 
 // Removes several guests at once (the selection bar). Same as deleteGuest for

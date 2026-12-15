@@ -1,0 +1,401 @@
+"use client";
+
+import { useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowCounterClockwise,
+  BellRinging,
+  CheckCircle,
+  Copy,
+  PaperPlaneTilt,
+  PencilSimple,
+  ShareNetwork,
+  WarningCircle,
+  WhatsappLogo,
+} from "@phosphor-icons/react";
+import { formatPhone } from "@/lib/guestRules";
+import { SHARE_MESSAGE_MAX, defaultShareMessage, shareMessage, shareReminder, whatsappChatUrl } from "@/lib/shareMessage";
+import type { EventInfo } from "@/lib/whatsappTemplates";
+import { useHydrated } from "@/lib/useHydrated";
+import { setShareMessage } from "../actions";
+import { markSelfSent } from "../guestActions";
+import { canRemind, inviteState, notYetInvited, relativeTime, type DashboardGuest } from "../_lib/format";
+import { fieldClass } from "./GuestForm";
+import { Button } from "./ui";
+import { Sheet, type Say } from "./ui-client";
+import type { Sender } from "./useSender";
+
+// Everything the Share panel and the one-by-one sender need about the event
+// and the host's settings.
+export type ShareContext = {
+  token: string;
+  // `${site}/i/${slug}/g/` — a guest's link is this plus their token.
+  linkBase: string;
+  event: EventInfo & { replyBy: string | null };
+  // The host's own invitation text (null: the default).
+  shareMessage: string | null;
+  // Why nothing more can be sent (deadline or event passed), or null.
+  closedReason: string | null;
+};
+
+// Why the Après-midi number couldn't deliver it, in words a host can act on.
+// Meta's raw reason stays in the guest row's badge tooltip.
+function panelDeliveryHint(error: string | null): string {
+  if (error?.includes("131026")) return "This number may not be on WhatsApp. Check it, or send it another way below.";
+  if (error?.includes("131049")) return "WhatsApp held it back to avoid sending too much. Try again tomorrow, or send it another way below.";
+  return "WhatsApp couldn't deliver it. Check the number, or send it another way below.";
+}
+
+// A guest's invitation text with their personal link, as the host sends it.
+export function guestShareText(ctx: ShareContext, g: Pick<DashboardGuest, "name" | "token">) {
+  return shareMessage(ctx.shareMessage, ctx.event, g, ctx.linkBase + g.token);
+}
+
+// Marks the guest as sent by the host, with Undo in the toast. Only for
+// guests who didn't have their invitation yet: sending it again changes
+// nothing in the list.
+export function useMarkSent(token: string, say: Say) {
+  const router = useRouter();
+  return async function mark(g: DashboardGuest) {
+    if (!notYetInvited(g)) return;
+    const first = g.name.split(/\s+/)[0];
+    const r = await markSelfSent(token, [g.id]);
+    if ("error" in r) return say(r.error, true);
+    router.refresh();
+    say(`${first} is marked as sent by you.`, {
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const u = await markSelfSent(token, [g.id], false);
+          if ("error" in u) return say(u.error, true);
+          router.refresh();
+        },
+      },
+    });
+  };
+}
+
+// One way to send, as a large tappable row. An `href` makes it a link
+// (WhatsApp opens in a new tab or the app); `disabled` explains why not.
+function Way({
+  icon,
+  title,
+  detail,
+  onClick,
+  href,
+  disabled,
+  tone,
+}: {
+  icon: ReactNode;
+  title: string;
+  detail: string;
+  onClick?: () => void;
+  href?: string;
+  disabled?: string | null;
+  tone?: "whatsapp" | "ink";
+}) {
+  const body = (
+    <>
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+          tone === "whatsapp" ? "bg-[var(--whatsapp)] text-white" : tone === "ink" ? "bg-[var(--ink)] text-[var(--cream)]" : "bg-black/[0.05] text-[var(--ink)]/70"
+        }`}
+      >
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-semibold">{title}</span>
+        <span className={`mt-0.5 block text-[13px] leading-snug ${disabled ? "text-[var(--danger)]" : "text-[var(--ink)]/65"}`}>{disabled || detail}</span>
+      </span>
+    </>
+  );
+  const cls = `flex w-full items-center gap-3.5 rounded-2xl border border-[var(--line)] bg-white p-3.5 text-left transition ${
+    disabled ? "cursor-not-allowed opacity-60" : "hover:border-black/25 active:scale-[0.99]"
+  }`;
+  if (href && !disabled) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" onClick={onClick} className={cls}>
+        {body}
+      </a>
+    );
+  }
+  return (
+    <button type="button" onClick={disabled ? undefined : onClick} aria-disabled={Boolean(disabled)} className={cls}>
+      {body}
+    </button>
+  );
+}
+
+// The guest's invitation as it stands, in one line.
+function statusLine(g: DashboardGuest): { text: string; tone: "ok" | "danger" | "muted" } {
+  const state = inviteState(g);
+  const d = g.delivery;
+  if (g.reply) {
+    const replied = g.reply.attending ? `Coming · ${g.reply.guest_count}` : "Not coming";
+    return { text: `${replied} · replied ${relativeTime(g.reply.replied_at)}`, tone: "ok" };
+  }
+  if (state === "sending") return { text: "Sending from Après-midi…", tone: "muted" };
+  if (state === "sent_app" && d) {
+    const what = d.status === "read" ? "read" : d.status === "delivered" ? "delivered" : "sent";
+    return { text: `Sent by Après-midi · ${what} ${relativeTime(d.at)}`, tone: "ok" };
+  }
+  if (state === "sent_self") {
+    if (g.self_sent_at) return { text: `Sent by you · ${relativeTime(g.self_sent_at)}${g.first_opened_at ? " · opened" : ""}`, tone: "ok" };
+    return { text: "Opened their invitation", tone: "ok" };
+  }
+  if (state === "failed") return { text: "Couldn't be delivered on WhatsApp", tone: "danger" };
+  return { text: "Not sent yet", tone: "muted" };
+}
+
+// One guest's "Share" panel: every way to get them their personal
+// invitation (or a reminder) — from the Après-midi number, from the host's
+// own WhatsApp, through any app on their phone, or as copied text — and the
+// host's message, editable once for every guest.
+export default function GuestShareSheet({
+  guest: g,
+  ctx,
+  sender,
+  say,
+  onClose,
+}: {
+  guest: DashboardGuest;
+  ctx: ShareContext;
+  sender: Sender;
+  say: Say;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const canShare = hydrated && typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const markSent = useMarkSent(ctx.token, say);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(ctx.shareMessage ?? defaultShareMessage(ctx.event));
+  // The text in use: the host's latest save shows at once, before the
+  // dashboard refreshes.
+  const [custom, setCustom] = useState(ctx.shareMessage);
+  const [saveError, setSaveError] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const first = g.name.split(/\s+/)[0];
+  const state = inviteState(g);
+  const status = statusLine(g);
+  const link = ctx.linkBase + g.token;
+  const inviteText = shareMessage(custom, ctx.event, g, link);
+  const reminderText = shareReminder(ctx.event, g, link);
+  const remind = canRemind(g);
+  const noNumber = g.phone ? null : "No WhatsApp number. Add one with Edit guest.";
+  const closed = ctx.closedReason;
+
+  async function shareVia(text: string, isInvite: boolean) {
+    try {
+      await navigator.share({ text });
+      // Resolves only when they picked an app and finished; cancelling rejects.
+      if (isInvite) await markSent(g);
+    } catch {
+      // Cancelled, or the browser refused: nothing was sent.
+    }
+  }
+
+  async function copy(text: string, isInvite: boolean) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return say("Couldn't copy: your browser blocked it.", true);
+    }
+    if (isInvite && notYetInvited(g)) {
+      say(`${first}'s invitation was copied. Paste it anywhere.`, { action: { label: "Mark as sent", onClick: () => void markSent(g) } });
+    } else {
+      say("Copied. Paste it anywhere.");
+    }
+  }
+
+  function saveMessage(value: string | null) {
+    setSaveError("");
+    startTransition(async () => {
+      const r = await setShareMessage(ctx.token, value);
+      if ("error" in r) return setSaveError(r.error);
+      const next = value?.trim() ? value.trim() : null;
+      setCustom(next);
+      setDraft(next ?? defaultShareMessage(ctx.event));
+      setEditing(false);
+      router.refresh();
+      say(next ? "Your message is saved for every guest." : "Back to the suggested message.");
+    });
+  }
+
+  const sendFromApp = (
+    <Way
+      tone="ink"
+      icon={<PaperPlaneTilt size={18} />}
+      title={state === "sent_app" || state === "sent_self" ? "Send again from Après-midi" : "Send from Après-midi"}
+      detail="We send it on WhatsApp for you, with delivered and read ticks."
+      disabled={closed ?? noNumber ?? (state === "sending" ? "It's on its way." : null)}
+      onClick={() => sender.send([g.id])}
+    />
+  );
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={g.name}
+      description={[g.phone ? formatPhone(g.phone) : "No number", `${g.seats} seat${g.seats === 1 ? "" : "s"}`].join(" · ")}
+      footer={
+        notYetInvited(g) ? (
+          <Button onClick={() => void markSent(g)} icon={<CheckCircle size={15} />}>
+            Mark as sent
+          </Button>
+        ) : state === "sent_self" && g.self_sent_at && !g.reply ? (
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              const r = await markSelfSent(ctx.token, [g.id], false);
+              if ("error" in r) return say(r.error, true);
+              router.refresh();
+              say(`${first} is back to not sent.`);
+            }}
+            icon={<ArrowCounterClockwise size={15} />}
+          >
+            Mark as not sent
+          </Button>
+        ) : undefined
+      }
+    >
+      <p
+        className={`mb-5 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[13px] font-medium ${
+          status.tone === "danger"
+            ? "bg-[var(--danger-soft)] text-[var(--danger)]"
+            : status.tone === "ok"
+              ? "bg-[var(--coming-soft)] text-[var(--coming)]"
+              : "bg-black/[0.04] text-[var(--ink)]/70"
+        }`}
+      >
+        {status.tone === "danger" ? <WarningCircle size={16} weight="bold" /> : <CheckCircle size={16} weight={status.tone === "ok" ? "fill" : "regular"} />}
+        <span>{status.text}</span>
+      </p>
+      {state === "failed" && <p className="-mt-3 mb-5 text-[13px] leading-snug text-[var(--danger)]">{panelDeliveryHint(g.delivery?.error ?? null)}</p>}
+
+      {remind && (
+        <section className="mb-6">
+          <h3 className="mb-2.5 text-[13px] font-semibold text-[var(--ink)]/65">Remind {first}</h3>
+          <div className="flex flex-col gap-2">
+            <Way
+              tone="ink"
+              icon={<BellRinging size={18} />}
+              title="Remind from Après-midi"
+              detail="A short WhatsApp reminder. At most one a day."
+              disabled={closed}
+              onClick={() => sender.remind([g.id])}
+            />
+            <Way
+              tone="whatsapp"
+              icon={<WhatsappLogo size={20} weight="fill" />}
+              title="Remind from my WhatsApp"
+              detail={`Opens your WhatsApp on ${first}'s chat, with a reminder ready.`}
+              disabled={closed ?? noNumber}
+              href={g.phone ? whatsappChatUrl(g.phone, reminderText) : undefined}
+            />
+            {canShare && (
+              <Way
+                icon={<ShareNetwork size={18} />}
+                title="Remind with another app"
+                detail="Instagram, Messages, Telegram, email…"
+                disabled={closed}
+                onClick={() => void shareVia(reminderText, false)}
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h3 className="mb-2.5 text-[13px] font-semibold text-[var(--ink)]/65">
+          {notYetInvited(g) || state === "not_sent" ? `Send ${first} their invitation` : `Send ${first}'s invitation again`}
+        </h3>
+        <div className="flex flex-col gap-2">
+          {sendFromApp}
+          <Way
+            tone="whatsapp"
+            icon={<WhatsappLogo size={20} weight="fill" />}
+            title="From my WhatsApp"
+            detail={`Opens your WhatsApp on ${first}'s chat with the message ready. You press send.`}
+            disabled={closed ?? noNumber}
+            href={g.phone ? whatsappChatUrl(g.phone, inviteText) : undefined}
+            onClick={() => void markSent(g)}
+          />
+          {canShare && (
+            <Way
+              icon={<ShareNetwork size={18} />}
+              title="Share with another app"
+              detail="Instagram, Messages, Telegram, email… You pick the app and the person."
+              disabled={closed}
+              onClick={() => void shareVia(inviteText, true)}
+            />
+          )}
+          <Way
+            icon={<Copy size={18} />}
+            title="Copy message and link"
+            detail="Paste it anywhere yourself."
+            onClick={() => void copy(inviteText, true)}
+          />
+        </div>
+      </section>
+
+      {/* The host's words, sent with the link from their own phone. */}
+      <section className="mt-6 rounded-2xl bg-[var(--cream)] p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[13px] font-semibold text-[var(--ink)]/65">Your message</h3>
+          {!editing && (
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)} icon={<PencilSimple size={14} />}>
+              Edit
+            </Button>
+          )}
+        </div>
+        {editing ? (
+          <div className="mt-2 flex flex-col gap-2.5">
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              rows={5}
+              maxLength={SHARE_MESSAGE_MAX}
+              className={`${fieldClass} resize-y leading-relaxed`}
+              aria-label="Your message"
+            />
+            <p className="text-[12px] leading-snug text-[var(--ink)]/65">
+              <strong className="font-semibold text-[var(--ink)]">{"{name}"}</strong> becomes each guest&apos;s name and{" "}
+              <strong className="font-semibold text-[var(--ink)]">{"{link}"}</strong> their personal link. Used for every guest you send to
+              yourself; Après-midi&apos;s WhatsApp messages keep their own wording.
+            </p>
+            {saveError && (
+              <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">
+                {saveError}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="primary" disabled={pending || !draft.trim()} onClick={() => saveMessage(draft)}>
+                {pending ? "Saving…" : "Save for every guest"}
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditing(false);
+                  setDraft(custom ?? defaultShareMessage(ctx.event));
+                  setSaveError("");
+                }}
+              >
+                Cancel
+              </Button>
+              {custom && (
+                <Button size="sm" variant="ghost" disabled={pending} onClick={() => saveMessage(null)}>
+                  Use the suggested message
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="mt-1.5 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-[var(--ink)]/80">{inviteText}</p>
+        )}
+      </section>
+    </Sheet>
+  );
+}

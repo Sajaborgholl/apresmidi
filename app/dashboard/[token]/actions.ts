@@ -6,6 +6,7 @@ import { parseWallClock } from "@/lib/calendar";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rateLimit";
 import { newGuestToken } from "@/lib/guests";
+import { SHARE_MESSAGE_MAX } from "@/lib/shareMessage";
 import { getTemplateBySlug } from "@/lib/templates/registry";
 import type { FormState } from "@/lib/types";
 import { readInviteFields } from "@/lib/inviteFields";
@@ -140,6 +141,29 @@ export async function setReplyDeadline(token: string, date: string | null): Prom
   if (error) {
     console.error("setReplyDeadline: failed", error);
     return { error: "Couldn't save the deadline — please try again." };
+  }
+  revalidatePath(`/dashboard/${token}`, "layout");
+  return { ok: true };
+}
+
+// The host's own words for invitations they send themselves (the guest
+// Share panel): "{name}" and "{link}" are filled per guest. Null or empty
+// goes back to the default text (lib/shareMessage.ts).
+export async function setShareMessage(token: string, text: string | null): Promise<{ error: string } | { ok: true }> {
+  if (typeof token !== "string" || !token) return { error: "Please reopen your dashboard link." };
+  const value = typeof text === "string" ? text.trim() : "";
+  if (value.length > SHARE_MESSAGE_MAX) return { error: `Please keep your message under ${SHARE_MESSAGE_MAX} characters.` };
+  if (!(await rateLimit("dash-share-message", token, 30, 10 * 60))) {
+    return { error: "That's a lot of changes at once — please wait a minute and try again." };
+  }
+  const supabaseAdmin = getSupabaseAdmin();
+  const { data: invite } = await supabaseAdmin.from("invites").select("id, status").eq("dashboard_token", token).maybeSingle();
+  if (!invite || invite.status !== "live") return { error: "Please reopen your dashboard link." };
+
+  const { error } = await supabaseAdmin.from("invites").update({ share_message: value || null }).eq("id", invite.id);
+  if (error) {
+    console.error("setShareMessage: failed", error);
+    return { error: "Couldn't save your message — please try again." };
   }
   revalidatePath(`/dashboard/${token}`, "layout");
   return { ok: true };

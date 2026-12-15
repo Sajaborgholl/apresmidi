@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { AddressBook, Check, FileArrowUp, X } from "@phosphor-icons/react";
+import { AddressBook, Check, DownloadSimple, FileArrowUp, PaperPlaneTilt, X } from "@phosphor-icons/react";
 import { COUNTRY_CODES, dialCodeForCountry } from "@/lib/countryCodes";
 import { MAX_GUESTS_PER_INVITE, MAX_SEATS_PER_GUEST, checkGuest, formatPhone } from "@/lib/guestRules";
 import { useHydrated } from "@/lib/useHydrated";
@@ -9,7 +9,7 @@ import { addGuest, importGuests } from "../guestActions";
 import { contactPicker, pickContacts, readGuestFile, type ImportRow } from "../_lib/guestImport";
 import GuestForm, { DEFAULT_COUNTRY, fieldClass } from "./GuestForm";
 import { Button } from "./ui";
-import { Segmented, Sheet } from "./ui-client";
+import { Segmented, Sheet, type Say } from "./ui-client";
 
 type Tab = "one" | "contacts" | "import";
 
@@ -42,11 +42,14 @@ export default function AddGuestsSheet({
   onClose,
   token,
   say,
+  onSendInvites,
 }: {
   open: boolean;
   onClose: () => void;
   token: string;
-  say: (text: string, error?: boolean) => void;
+  say: Say;
+  // Opens the Send panel: the next step once guests are in.
+  onSendInvites: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("one");
   const [importCountry, setImportCountry] = useState(DEFAULT_COUNTRY);
@@ -54,6 +57,8 @@ export default function AddGuestsSheet({
   const [fileError, setFileError] = useState("");
   // Shown inside the panel: a toast would sit behind the open dialog.
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  // The import preview: every row, or only the ones with a problem.
+  const [onlyProblems, setOnlyProblems] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
   const contactsInput = useRef<HTMLInputElement>(null);
@@ -80,7 +85,10 @@ export default function AddGuestsSheet({
             kind === "contacts" ? "Export a list with just your guests." : "Split it and import each part."
           }`,
         );
-      } else setPreview(parsed);
+      } else {
+        setOnlyProblems(false);
+        setPreview(parsed);
+      }
     } catch {
       setFileError(
         kind === "contacts"
@@ -96,7 +104,10 @@ export default function AddGuestsSheet({
     setFileError("");
     try {
       const picked = await pickContacts(dialCodeForCountry(importCountry));
-      if (picked.length) setPreview(picked);
+      if (picked.length) {
+        setOnlyProblems(false);
+        setPreview(picked);
+      }
     } catch {
       setFileError("Couldn't open your contacts.");
     }
@@ -104,6 +115,7 @@ export default function AddGuestsSheet({
 
   const checked = preview?.map((r) => checkGuest(r)) ?? [];
   const valid = checked.flatMap((c) => ("guest" in c ? [c.guest] : []));
+  const problems = checked.length - valid.length;
 
   function confirmImport() {
     startTransition(async () => {
@@ -117,7 +129,9 @@ export default function AddGuestsSheet({
             .join(", ")}${r.skipped.length > 3 ? "…" : ""}.`
         : "";
       if (r.added === 0) return setFileError(`No guests were added.${skippedText}`);
-      say(`${r.added} guest${r.added === 1 ? "" : "s"} added.${skippedText}`);
+      say(`${r.added} guest${r.added === 1 ? "" : "s"} added.${skippedText}`, {
+        action: { label: "Send their invitations", onClick: onSendInvites },
+      });
       onClose();
     });
   }
@@ -148,10 +162,22 @@ export default function AddGuestsSheet({
           {fileError}
         </p>
       )}
+      {preview && problems > 0 && (
+        <label className="mb-3 flex cursor-pointer items-center gap-2.5 rounded-xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
+          <input
+            type="checkbox"
+            checked={onlyProblems}
+            onChange={(e) => setOnlyProblems(e.target.checked)}
+            className="h-4 w-4 accent-[var(--danger)]"
+          />
+          Show only the {problems} with a problem
+        </label>
+      )}
       {preview ? (
         <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] text-[13px]">
           {preview.map((r, i) => {
             const c = checked[i];
+            if (onlyProblems && "guest" in c) return null;
             return (
               <li key={i} className="flex items-center gap-3 px-3.5 py-2.5">
                 <span className="w-5 shrink-0 text-right text-[12px] tabular-nums text-[var(--ink)]/65">{i + 1}</span>
@@ -208,8 +234,19 @@ export default function AddGuestsSheet({
                 {lastAdded && (
                   <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-[var(--coming-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--coming)]">
                     <Check size={14} weight="bold" />
-                    {lastAdded} was added. Add another, or close this panel.
+                    <span className="flex-1">{lastAdded} was added. Add another, or send the invitations.</span>
                   </p>
+                )}
+                {lastAdded && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={onSendInvites}
+                    icon={<PaperPlaneTilt size={14} />}
+                    className="-mt-2 mb-3"
+                  >
+                    Done adding · Send invitations
+                  </Button>
                 )}
                 <GuestForm
                   submitLabel="Add guest"
@@ -241,6 +278,10 @@ export default function AddGuestsSheet({
                   </>
                 ) : (
                   <>
+                    <p className="text-[13px] leading-relaxed text-[var(--ink)]/70">
+                      Picking contacts straight from your phone only works in Chrome on Android. Here, export your contacts as a file and
+                      choose it below, or use the Spreadsheet tab.
+                    </p>
                     <button type="button" onClick={() => contactsInput.current?.click()} className={dropZoneClass}>
                       <AddressBook size={26} className="text-[var(--ink)]/65" />
                       <span className="text-[14px] font-semibold">Choose a contacts file (.vcf)</span>
@@ -254,8 +295,12 @@ export default function AddGuestsSheet({
                           tap Export. Save it to Files and choose it here.
                         </li>
                         <li>
-                          <span className="font-semibold text-[var(--ink)]">Android or computer:</span> export from Google Contacts or your
-                          Contacts app as a vCard (.vcf).
+                          <span className="font-semibold text-[var(--ink)]">Mac or iCloud.com:</span> in Contacts, select your guests, then
+                          File › Export › Export vCard (on iCloud.com: the ⋯ button › Export vCard).
+                        </li>
+                        <li>
+                          <span className="font-semibold text-[var(--ink)]">Android or Google:</span> on contacts.google.com, select your
+                          guests, then ⋯ › Export › vCard. Google&apos;s CSV works too, on the Spreadsheet tab.
                         </li>
                       </ul>
                       <p className="mt-1.5">Tip: make a list of just your guests first, rather than exporting everyone.</p>
@@ -282,8 +327,17 @@ export default function AddGuestsSheet({
                   </ol>
                   <p className="mt-1.5">
                     In that order, or with those column titles. Excel (.xlsx) or .csv, up to {MAX_GUESTS_PER_INVITE} guests and{" "}
-                    {MAX_SEATS_PER_GUEST} seats each.
+                    {MAX_SEATS_PER_GUEST} seats each. Contacts exported from Google or Outlook work too.
                   </p>
+                  <a
+                    href="/guest-list-template.xlsx"
+                    download="guest-list.xlsx"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-black/15 bg-white px-3 py-1.5 text-[13px] font-semibold text-[var(--ink)] transition hover:border-black/30"
+                  >
+                    <DownloadSimple size={14} weight="bold" />
+                    Download the Excel template
+                  </a>
+                  <p className="mt-1.5 text-[12px]">Fill it in, or send it to whoever has the guest list, then choose it here.</p>
                 </div>
 
                 <ImportCountry value={importCountry} onChange={setImportCountry} />

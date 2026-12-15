@@ -43,6 +43,12 @@ export type InviteGuest = {
 // preview, so visitors and hosts see the RSVP form. It has no name, so no
 // made-up name or greeting appears: templates skip the name parts when it's
 // "". Real guests always have a name (checkGuest requires one).
+// A real guest token (or shared-link code): 22 URL-safe characters. Stand-ins
+// ("sample", "open", "demo") aren't, so links built from them are skipped.
+export function isGuestToken(token: unknown): token is string {
+  return typeof token === "string" && /^[A-Za-z0-9_-]{22}$/.test(token);
+}
+
 export const SAMPLE_GUEST: InviteGuest = {
   token: "sample",
   name: "",

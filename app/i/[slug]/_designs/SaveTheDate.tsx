@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Invite } from "@/lib/types";
+import { isGuestToken } from "@/lib/guestRules";
 import { calendarEvent, eventTitle, googleCalendarUrl, icsFile, outlookCalendarUrl } from "@/lib/calendar";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -36,9 +37,11 @@ export default function SaveTheDate({
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
+  // Stand-ins (the shared link's "open", demos) have no page of their own.
+  const token = isGuestToken(guestToken) ? guestToken : undefined;
 
   const guestUrl = invite.slug
-    ? `${BASE_URL}/i/${invite.slug}${guestToken ? `/g/${guestToken}` : ""}`
+    ? `${BASE_URL}/i/${invite.slug}${token ? `/g/${token}` : ""}`
     : BASE_URL;
   const event = calendarEvent({
     title: eventTitle(invite.host_names, category),
@@ -77,7 +80,7 @@ export default function SaveTheDate({
   // preview has no saved invite yet, so it builds the same file inline.
   const fromRoute = Boolean(invite.slug) && !inlineFile;
   const appleHref = fromRoute
-    ? `/i/${invite.slug}/calendar.ics${guestToken ? `?g=${encodeURIComponent(guestToken)}` : ""}`
+    ? `/i/${invite.slug}/calendar.ics${token ? `?g=${encodeURIComponent(token)}` : ""}`
     : `data:text/calendar;charset=utf-8,${encodeURIComponent(icsFile(event, inlineFile ? `${category}-${invite.slug ?? "preview"}@apresmidi` : "preview@apresmidi"))}`;
 
   const options = [

@@ -222,7 +222,13 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="scrollbar-hide flex max-w-full gap-1 overflow-x-auto rounded-full bg-black/[0.045] p-1">
+    // Phones: the tabs wrap onto a second line rather than scroll, so none
+    // (e.g. "Not coming") hides off-screen.
+    <div
+      role="tablist"
+      aria-label={label}
+      className="scrollbar-hide flex max-w-full flex-wrap gap-1 rounded-[18px] bg-black/[0.045] p-1 sm:flex-nowrap sm:overflow-x-auto sm:rounded-full"
+    >
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -247,18 +253,25 @@ export function Segmented<T extends string>({
 
 // ---------------------------------------------------------------- Toast
 
-export type Toast = { id: number; text: string; error?: boolean };
+// A button in the toast ("Undo", "Mark as sent"): pressing it runs onClick
+// and closes the toast.
+export type ToastAction = { label: string; onClick: () => void };
+export type Toast = { id: number; text: string; error?: boolean; action?: ToastAction };
+export type ToastOptions = { error?: boolean; action?: ToastAction };
+// `say(text)`, `say(text, true)` for an error, or `say(text, { action })`.
+export type Say = (text: string, options?: boolean | ToastOptions) => void;
 
 // One short message at a time, bottom-centre: what just happened ("Rami was
-// added"). Errors stay a little longer.
+// added"). Errors, and toasts with a button, stay a little longer.
 export function useToast() {
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const show = useCallback((text: string, error = false) => {
+  const show: Say = useCallback((text, options) => {
+    const { error = false, action } = typeof options === "object" ? options : { error: Boolean(options) };
     if (timer.current) clearTimeout(timer.current);
-    const t = { id: Date.now(), text, error };
+    const t = { id: Date.now(), text, error, action };
     setToast(t);
-    timer.current = setTimeout(() => setToast((cur) => (cur?.id === t.id ? null : cur)), error ? 8000 : 4500);
+    timer.current = setTimeout(() => setToast((cur) => (cur?.id === t.id ? null : cur)), error ? 8000 : action ? 8000 : 4500);
   }, []);
   const dismiss = useCallback(() => setToast(null), []);
   return { toast, show, dismiss };
@@ -283,6 +296,18 @@ export function ToastView({ toast, onDismiss, raised }: { toast: Toast | null; o
           }`}
         >
           <span className="flex-1">{toast.text}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                toast.action?.onClick();
+                onDismiss();
+              }}
+              className="-my-1 shrink-0 rounded-full bg-white/15 px-3 py-1 text-[13px] font-semibold transition hover:bg-white/25"
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button type="button" onClick={onDismiss} aria-label="Dismiss" className="-mr-1 shrink-0 rounded-full p-0.5 opacity-70 hover:opacity-100">
             <X size={14} />
           </button>

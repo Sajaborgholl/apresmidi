@@ -89,9 +89,15 @@ export function cleanParam(value: string, max = 200): string {
   return cut || "—";
 }
 
+// The event's noun in messages: "wedding", "birthday celebration"…
+export function eventNoun(category: string | null): string {
+  return EVENT[category ?? ""] ?? "celebration";
+}
+
 // The stored time is what the host typed (see lib/calendar.ts), so the date
 // is built from those numbers rather than shifted by any timezone.
-function dateText(eventDate: string | null): string {
+// "on 22 May 2027", or "soon" when there's no date.
+export function dateText(eventDate: string | null): string {
   const t = parseWallClock(eventDate);
   if (!t) return "soon";
   const d = new Date(Date.UTC(t.year, t.month - 1, t.day)).toLocaleDateString("en-GB", {
@@ -113,7 +119,7 @@ export type EventInfo = { hostNames: string; category: string | null; eventDate:
 function allValues(e: EventInfo, extra: Record<string, string>): Record<string, string> {
   return {
     host_names: e.hostNames,
-    event: EVENT[e.category ?? ""] ?? "celebration",
+    event: eventNoun(e.category),
     date_text: dateText(e.eventDate),
     ...extra,
   };

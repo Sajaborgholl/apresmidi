@@ -81,8 +81,10 @@ export default async function DashboardInvitationPage({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start">
         {/* ---------- Preview (last on phones) ---------- */}
         <div className="order-last flex flex-col items-center gap-3 lg:sticky lg:top-10 lg:order-first">
-          <PhonePreview src={`/i/${invite.slug}?embed=1`} />
-          <p className="text-[13px] text-[var(--ink)]/65">What your guests see</p>
+          {/* What a guest really gets: the shared link's reply form, or a
+              personal invitation with a stand-in name (nothing saves). */}
+          <PhonePreview src={code && mode === "shared" ? `/i/${invite.slug}/r/${code}?host=1&embed=1` : `/i/${invite.slug}?embed=1&sample=1`} />
+          <p className="text-[13px] text-[var(--ink)]/65">{mode === "shared" ? "What your guests see" : "What a guest sees (example)"}</p>
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
@@ -127,13 +129,15 @@ export default async function DashboardInvitationPage({
             </dl>
           </Card>
 
-          {/* ---------- Reply deadline ---------- */}
-          <ReplyDeadlineCard
-            token={token}
-            replyBy={invite.reply_by}
-            maxDate={eventDay}
-            closedText={invite.reply_by && replyDeadlinePassed(invite.reply_by) ? `Replies closed on ${formatReplyBy(invite.reply_by)}.` : null}
-          />
+          {/* ---------- Reply deadline (the Guests tab links here) ---------- */}
+          <div id="reply-deadline" className="scroll-mt-6">
+            <ReplyDeadlineCard
+              token={token}
+              replyBy={invite.reply_by}
+              maxDate={eventDay}
+              closedText={invite.reply_by && replyDeadlinePassed(invite.reply_by) ? `Replies closed on ${formatReplyBy(invite.reply_by)}.` : null}
+            />
+          </div>
 
           {/* ---------- Sharing ---------- */}
           {/* The general link can't take replies, so it's offered as the
@@ -173,7 +177,7 @@ export default async function DashboardInvitationPage({
               <div>
                 <p>
                   <strong className="font-semibold text-[var(--ink)]">Guests can&apos;t reply from this link.</strong> To collect
-                  replies, use your Guests tab: personal invitations with each guest&apos;s name, or one link for everyone.
+                  replies, use your Guests tab: send each guest their own invitation, or share one link yourself.
                 </p>
                 <Button href={`/dashboard/${token}/guests`} size="sm" icon={<UsersThree size={14} />} className="mt-2.5">
                   Go to Guests

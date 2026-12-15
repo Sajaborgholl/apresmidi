@@ -2,14 +2,28 @@
 
 import { useMemo, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowSquareOut, ChatCircleText, Copy, DownloadSimple, LinkSimple, MagnifyingGlass, PencilSimple, Trash, WhatsappLogo } from "@phosphor-icons/react";
+import {
+  ArrowSquareOut,
+  ChatCircleText,
+  CheckSquare,
+  Copy,
+  DownloadSimple,
+  LinkSimple,
+  MagnifyingGlass,
+  PencilSimple,
+  Plus,
+  QrCode,
+  Trash,
+  WhatsappLogo,
+} from "@phosphor-icons/react";
 import CopyLinkButton from "@/app/_components/CopyLinkButton";
 import { MAX_LENGTH } from "@/lib/validation";
 import { deleteGuest, updateGuest } from "../guestActions";
 import { relativeTime, type DashboardGuest } from "../_lib/format";
 import { downloadCsv, sheetText } from "../_lib/csv";
 import { fieldClass } from "./GuestForm";
-import { Avatar, Button, Card, EmptyState, PageHeader, ReplyBadge } from "./ui";
+import RecordReplySheet from "./RecordReplySheet";
+import { Avatar, Badge, Button, Card, EmptyState, PageHeader, ReplyBadge } from "./ui";
 import { Menu, Segmented, Sheet, ToastView, useConfirm, useToast, type MenuItem } from "./ui-client";
 
 type Filter = "all" | "coming" | "declined";
@@ -22,6 +36,7 @@ export default function SharedReplies({
   token,
   guests,
   url,
+  qr,
   personalLinkBase,
   hostNames,
   fileName,
@@ -31,6 +46,8 @@ export default function SharedReplies({
   guests: DashboardGuest[];
   // The shared reply link; null only if it's missing (switch again to fix).
   url: string | null;
+  // The link's QR code, for printed cards.
+  qr: { svg: string; png: string; fileName: string } | null;
   // `${site}/i/${slug}/g/`, for guests with a personal link.
   personalLinkBase: string;
   hostNames: string;
@@ -41,6 +58,9 @@ export default function SharedReplies({
   const [query, setQuery] = useState("");
   const [openNote, setOpenNote] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<DashboardGuest | null>(null);
+  // Writing down a reply: a guest's (their id) or a new one ("new").
+  const [recording, setRecording] = useState<string | null>(null);
+  const [showQr, setShowQr] = useState(false);
   const { toast, show: say, dismiss } = useToast();
   const { confirm, element: confirmElement } = useConfirm();
   const [, startTransition] = useTransition();
@@ -58,6 +78,15 @@ export default function SharedReplies({
       .filter((g) => !q || g.name.toLowerCase().includes(q))
       .sort((a, b) => (b.reply?.replied_at ?? "").localeCompare(a.reply?.replied_at ?? ""));
   }, [guests, filter, query]);
+
+  // The same name twice (spaces and case aside): likely one person who
+  // replied twice. Flagged so the host can remove one; never merged.
+  const duplicates = useMemo(() => {
+    const seen = new Map<string, number>();
+    const key = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim();
+    for (const g of guests) seen.set(key(g.name), (seen.get(key(g.name)) ?? 0) + 1);
+    return new Set(guests.filter((g) => (seen.get(key(g.name)) ?? 0) > 1).map((g) => g.id));
+  }, [guests]);
 
   const shareText = url ? `You're invited to ${hostNames}! Open the invitation and reply here: ${url}` : "";
 
@@ -100,7 +129,10 @@ export default function SharedReplies({
   }
 
   function menuItems(g: DashboardGuest): MenuItem[] {
-    const items: MenuItem[] = [{ label: "Edit name", icon: <PencilSimple size={16} />, onSelect: () => setRenaming(g) }];
+    const items: MenuItem[] = [
+      { label: g.reply ? "Change their reply" : "Record their reply", icon: <CheckSquare size={16} />, onSelect: () => setRecording(g.id) },
+      { label: "Edit name", icon: <PencilSimple size={16} />, onSelect: () => setRenaming(g) },
+    ];
     if (g.source !== "link") items.push({ label: "Copy personal link", icon: <Copy size={16} />, onSelect: () => copyPersonal(g) });
     items.push({ label: "Remove", icon: <Trash size={16} />, onSelect: () => remove(g), danger: true });
     return items;
@@ -151,6 +183,11 @@ export default function SharedReplies({
                 Preview what guests see
               </Button>
             </div>
+            {qr && (
+              <Button variant="ghost" size="sm" onClick={() => setShowQr(true)} icon={<QrCode size={15} />} className="mt-2">
+                QR code for printed cards
+              </Button>
+            )}
             <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--ink)]/60">
               Anyone with this link can reply, so share it only with people you&apos;re inviting.
             </p>
@@ -163,7 +200,12 @@ export default function SharedReplies({
       {/* ---------- Replies ---------- */}
       <section className="rounded-[20px] border border-[var(--line)] bg-white">
         <div className="flex flex-col gap-3 border-b border-[var(--line)] px-4 py-3.5 sm:px-5 md:flex-row md:items-center">
-          <h2 className="display text-[16px] font-bold md:mr-2">Replies</h2>
+          <div className="flex items-center justify-between gap-3 md:mr-2">
+            <h2 className="display text-[16px] font-bold">Replies</h2>
+            <Button size="sm" variant="ghost" onClick={() => setRecording("new")} icon={<Plus size={14} weight="bold" />} className="md:hidden">
+              Add a reply
+            </Button>
+          </div>
           {guests.length > 0 && (
             <>
               <Segmented<Filter>
@@ -194,11 +236,20 @@ export default function SharedReplies({
               </div>
             </>
           )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setRecording("new")}
+            icon={<Plus size={14} weight="bold" />}
+            className={`hidden md:inline-flex ${guests.length === 0 ? "md:ml-auto" : ""}`}
+          >
+            Add a reply
+          </Button>
         </div>
 
         {guests.length === 0 ? (
           <EmptyState icon={<LinkSimple size={22} />} title="No replies yet">
-            Share your link above. Each guest who replies appears here with how many are coming.
+            Share your link above. Each guest who replies appears here with how many are coming. Someone told you directly? Use Add a reply.
           </EmptyState>
         ) : rows.length === 0 ? (
           <EmptyState icon={<MagnifyingGlass size={20} />} title="No replies match">
@@ -213,9 +264,18 @@ export default function SharedReplies({
                   <div className="flex items-center gap-3">
                     <Avatar name={g.name} muted={Boolean(g.reply && !g.reply.attending)} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-semibold">{g.name}</p>
+                      <p className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-[14px] font-semibold">{g.name}</span>
+                        {duplicates.has(g.id) && (
+                          <Badge tone="waiting" title="Another reply has the same name. If it's the same person, remove one.">
+                            Possible duplicate
+                          </Badge>
+                        )}
+                      </p>
                       <p className="truncate text-[12.5px] text-[var(--ink)]/60">
-                        {g.reply ? `${g.reply.changed ? "Changed" : "Replied"} ${relativeTime(g.reply.replied_at)}` : "No reply yet"}
+                        {g.reply
+                          ? `${g.reply.recorded_by_host ? "Recorded by you" : g.reply.changed ? "Changed" : "Replied"} ${relativeTime(g.reply.replied_at)}`
+                          : "No reply yet"}
                         {/* Guests invited by name before switching to one link. */}
                         {g.source !== "link" && " · Personal invitation"}
                       </p>
@@ -250,6 +310,27 @@ export default function SharedReplies({
       </section>
 
       {renaming && <RenameSheet token={token} guest={renaming} onClose={() => setRenaming(null)} say={say} />}
+      {recording && (recording === "new" || guests.some((g) => g.id === recording)) && (
+        <RecordReplySheet
+          token={token}
+          guest={recording === "new" ? undefined : guests.find((g) => g.id === recording)}
+          say={say}
+          onClose={() => setRecording(null)}
+        />
+      )}
+      {showQr && qr && (
+        <Sheet open onClose={() => setShowQr(false)} title="QR code" description="For save-the-dates, table cards or a sign. Scanning it opens your invitation link.">
+          <div className="flex flex-col items-center gap-4">
+            <div
+              className="w-56 rounded-2xl border border-[var(--line)] bg-white p-3 [&>svg]:h-auto [&>svg]:w-full"
+              dangerouslySetInnerHTML={{ __html: qr.svg }}
+            />
+            <Button href={qr.png} download={qr.fileName} icon={<DownloadSimple size={15} />}>
+              Download PNG
+            </Button>
+          </div>
+        </Sheet>
+      )}
       {confirmElement}
       <ToastView toast={toast} onDismiss={dismiss} />
     </>

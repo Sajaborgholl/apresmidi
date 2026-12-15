@@ -6,6 +6,7 @@ import { getInviteGuest, isGuestToken, newGuestToken } from "@/lib/guests";
 import { cleanGuestName, MAX_GUESTS_PER_INVITE, MAX_RSVP_MESSAGE_LENGTH, MAX_SEATS_PER_GUEST, type GuestReply, type InviteGuest } from "@/lib/guestRules";
 import { MAX_LENGTH } from "@/lib/validation";
 import { repliesClosed } from "@/lib/calendar";
+import { saveGuestReply } from "@/lib/saveReply";
 
 export type GuestRsvpInput = {
   token: string;
@@ -63,23 +64,8 @@ export async function submitGuestRsvp(input: GuestRsvpInput): Promise<{ error: s
   // Accepting is at least the guest themself, at most their seats; a decline is 0.
   const guestCount = attending ? Math.min(cap, Math.max(1, Number.isFinite(requested) ? requested : 1)) : 0;
   const message = String(input.message ?? "").trim().slice(0, MAX_RSVP_MESSAGE_LENGTH) || null;
-  const now = new Date().toISOString();
-
-  const { data: existing } = await supabaseAdmin.from("rsvps").select("id").eq("guest_id", guest.id).maybeSingle();
-
-  const row = { attending, guest_count: guestCount, message, guest_name: guest.name };
-  const update = () => supabaseAdmin.from("rsvps").update({ ...row, updated_at: now }).eq("guest_id", guest.id);
-  let { error } = existing
-    ? await update()
-    : await supabaseAdmin.from("rsvps").insert({ ...row, invite_id: guest.invite_id, guest_id: guest.id });
-  // Two first replies at the same moment (a double tap on two phones): the
-  // other one inserted first (one reply per guest), so this one updates it.
-  if (error?.code === "23505") ({ error } = await update());
-
-  if (error) {
-    console.error("submitGuestRsvp: save failed", error);
-    return { error: "Something went wrong — please try again." };
-  }
+  const saved = await saveGuestReply(guest, { attending, guest_count: guestCount, message }, false);
+  if (!saved) return { error: "Something went wrong — please try again." };
   // Their seats are what they said, so the host's totals match.
   if (fromLink) await supabaseAdmin.from("guests").update({ seats: Math.max(1, guestCount) }).eq("id", guest.id);
 

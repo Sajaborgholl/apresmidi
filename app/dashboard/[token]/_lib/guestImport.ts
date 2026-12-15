@@ -58,29 +58,53 @@ export function parseCsv(text: string): string[][] {
 }
 
 // Reads the guest columns from a sheet's rows. With a header row, columns are
-// found by name (name / phone, number, whatsapp, mobile / seats, guests,
-// people); without one, they're taken as name, number, seats in that order.
+// found by name; without one, they're taken as name, number, seats in that
+// order. Works with our Excel template, hand-made sheets, and contacts
+// exported from Google Contacts or Outlook (which have dozens of columns:
+// "First Name", "Phonetic First Name", "Phone 1 - Value", "Mobile Phone",
+// "Account"…), so the wrong column is never taken for the name or number.
 export function rowsToGuests(cells: unknown[][], dial: string): ImportRow[] {
   const text = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
   if (cells.length === 0) return [];
-  const header = cells[0].map((c) => text(c).toLowerCase());
-  const find = (re: RegExp) => header.findIndex((h) => re.test(h));
-  let nameCol = find(/name|guest name|full/);
-  let phoneCol = find(/phone|number|whats|mobile|tel|cell/);
-  let seatsCol = find(/seat|guests|people|pax|count|nb/);
-  const hasHeader = nameCol !== -1 || phoneCol !== -1;
+  const header = cells[0].map((c) => text(c).toLowerCase().replace(/\s+/g, " "));
+  // The first column matching any of the patterns, tried in order, skipping
+  // columns that only look like a match.
+  const pick = (patterns: RegExp[], skip: RegExp, not: number[] = []) => {
+    for (const re of patterns) {
+      const i = header.findIndex((h, idx) => !not.includes(idx) && re.test(h) && !skip.test(h));
+      if (i !== -1) return i;
+    }
+    return -1;
+  };
+
+  let seatsCol = pick([/\b(seats?|pax|guests|people|nb)\b|number of|how many|^count$/], /name|phone|whats|mobile/);
+  let phoneCol = pick(
+    [/whats/, /mobile|cell/, /phone.*value/, /phone|tel\b|telephone|number|رقم|هاتف|جوال/],
+    /phonetic|label|type|fax|pager|^count$|number of|how many/,
+    [seatsCol]
+  );
+  let nameCol = pick(
+    [/^(guest |full |display )?name$/, /guest name|full name|display name|الاسم|اسم/, /name/],
+    /phonetic|first|last|middle|given|family|nick|maiden|yomi|suffix|prefix|title|company|organi[sz]ation|file as/
+  );
+  // No single name column (Outlook, Google): join first and last names.
+  const firstCol = nameCol === -1 ? pick([/first name|given name/], /phonetic|yomi/) : -1;
+  const lastCol = nameCol === -1 ? pick([/last name|family name|surname/], /phonetic|yomi/) : -1;
+
+  const hasHeader = nameCol !== -1 || firstCol !== -1 || phoneCol !== -1;
   if (!hasHeader) {
     nameCol = 0;
     phoneCol = 1;
     seatsCol = 2;
   }
-  // "Number of guests" contains "number": prefer the seats meaning for it.
-  if (phoneCol !== -1 && phoneCol === seatsCol) phoneCol = header.findIndex((h, i) => i !== seatsCol && /phone|whats|mobile|tel|cell|number/.test(h));
   const body = hasHeader ? cells.slice(1) : cells;
+  const nameOf = (r: unknown[]) =>
+    nameCol !== -1 ? text(r[nameCol]) : [firstCol, lastCol].filter((c) => c !== -1).map((c) => text(r[c])).filter(Boolean).join(" ");
   return body
     .map((r) => ({
-      name: text(r[nameCol]),
-      phone: withCountryCode(text(r[phoneCol]), dial),
+      name: nameOf(r),
+      // Google Contacts puts several numbers in one cell: "a ::: b".
+      phone: phoneCol === -1 ? "" : withCountryCode(text(r[phoneCol]).split(":::")[0].trim(), dial),
       seats: seatsCol === -1 ? "1" : text(r[seatsCol]) || "1",
     }))
     .filter((r) => r.name || r.phone);

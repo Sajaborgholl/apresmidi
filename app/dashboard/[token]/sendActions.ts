@@ -162,7 +162,11 @@ export async function sendReminders(token: string, guestIds?: string[]): Promise
   if (!(await rateLimit("dash-send", token, 30, 10 * 60))) return { error: TOO_FAST };
 
   const supabaseAdmin = getSupabaseAdmin();
-  let query = supabaseAdmin.from("guests").select("id, name, phone, seats, token").eq("invite_id", invite.id).not("phone", "is", null);
+  let query = supabaseAdmin
+    .from("guests")
+    .select("id, name, phone, seats, token, self_sent_at, first_opened_at")
+    .eq("invite_id", invite.id)
+    .not("phone", "is", null);
   const ids = guestIds ? cleanIds(guestIds) : null;
   if (ids) query = query.in("id", ids);
   const [{ data: guests }, { data: replies }, { data: messages }] = await Promise.all([
@@ -178,7 +182,9 @@ export async function sendReminders(token: string, guestIds?: string[]): Promise
   const phoneOf = new Map((guests ?? []).map((g) => [g.id, g.phone]));
 
   const replied = new Set((replies ?? []).map((r) => r.guest_id as string));
-  const invited = new Set<string>();
+  // Guests the host sent their link themselves, or who opened it: they have
+  // their invitation, however it reached them.
+  const invited = new Set<string>((guests ?? []).filter((g) => g.self_sent_at || g.first_opened_at).map((g) => g.id));
   const remindedRecently = new Set<string>();
   const pending = new Set<string>();
   const now = Date.now();

@@ -17,6 +17,9 @@ export type DashboardInvite = {
   photo_urls: string[] | null;
   paid_at: string | null;
   template: { slug: string; name: string; category: string } | null;
+  // The host's own words for invitations they send themselves ("{name}",
+  // "{link}"). Null: the default text (lib/shareMessage.ts).
+  share_message: string | null;
 };
 
 export type DashboardRsvp = {
@@ -44,6 +47,9 @@ export type DashboardGuest = {
   last_opened_at: string | null;
   open_count: number;
   created_at: string;
+  // When the host sent them their link themselves (their own WhatsApp, the
+  // share menu, a copied link). Null: not sent that way.
+  self_sent_at: string | null;
   // The latest invitation or reminder sent on WhatsApp, if any.
   delivery: {
     kind: "invite" | "reminder";
@@ -57,6 +63,8 @@ export type DashboardGuest = {
     message: string | null;
     replied_at: string;
     changed: boolean;
+    // Recorded by the host (the guest answered by phone or in person).
+    recorded_by_host: boolean;
   } | null;
 };
 
@@ -69,18 +77,41 @@ export type SendingState = {
   whatsapp: string;
 };
 
+// Where a guest's invitation stands, the one reading every screen uses:
+//   sending   — queued or going out from the Après-midi number
+//   sent_app  — the Après-midi number sent it (sent, delivered or read)
+//   sent_self — the host sent their link themselves, or the guest opened it
+//               (so they have it, however it reached them)
+//   failed    — the Après-midi number couldn't deliver it
+//   shared    — they replied through the shared link (nothing to send)
+//   not_sent  — nothing yet (or the last message was stopped)
+export type InviteState = "sending" | "sent_app" | "sent_self" | "failed" | "shared" | "not_sent";
+
+export function inviteState(g: DashboardGuest): InviteState {
+  const s = g.delivery?.status;
+  if (s === "queued" || s === "sending") return "sending";
+  if (s === "sent" || s === "delivered" || s === "read") return "sent_app";
+  if (g.self_sent_at || g.first_opened_at) return "sent_self";
+  if (s === "failed") return "failed";
+  if (g.source === "link") return "shared";
+  return "not_sent";
+}
+
 // Guests who haven't been sent their invitation yet (nothing sent, or the
 // last attempt failed or was stopped). Never a guest with no number: they
 // came through the shared link and have the invitation already.
 export function notYetInvited(g: DashboardGuest) {
   if (!g.phone) return false;
-  return !g.delivery || g.delivery.status === "failed" || g.delivery.status === "cancelled";
+  const state = inviteState(g);
+  return state === "not_sent" || state === "failed";
 }
 
-// Guests a reminder can go to: their WhatsApp message arrived and they
-// haven't replied. (sendReminders also skips anyone reminded in the last day.)
+// Guests a reminder can go to: they have their invitation (sent by the
+// Après-midi number or by the host) and haven't replied. (sendReminders also
+// skips anyone reminded in the last day.)
 export function canRemind(g: DashboardGuest) {
-  return !g.reply && Boolean(g.phone) && g.delivery !== null && ["sent", "delivered", "read"].includes(g.delivery.status);
+  const state = inviteState(g);
+  return !g.reply && Boolean(g.phone) && (state === "sent_app" || state === "sent_self");
 }
 
 export function summarizeGuests(guests: DashboardGuest[]) {

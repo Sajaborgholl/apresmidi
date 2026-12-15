@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { BellRinging, PaperPlaneTilt, UsersThree, WhatsappLogo } from "@phosphor-icons/react";
+import { ArrowSquareOut, BellRinging, DeviceMobile, PaperPlaneTilt, UsersThree, WhatsappLogo } from "@phosphor-icons/react";
+import { shareReminder } from "@/lib/shareMessage";
 import { invitationTemplate, reminderTemplate } from "@/lib/whatsappTemplates";
 import { canRemind, notYetInvited, type DashboardGuest } from "../_lib/format";
+import { guestShareText, type ShareContext } from "./GuestShareSheet";
+import type { GuidedKind } from "./GuidedSendSheet";
 import { Button } from "./ui";
 import { Sheet } from "./ui-client";
 import type { Sender } from "./useSender";
@@ -12,7 +15,12 @@ export type SendMode = "invite" | "selected" | "reminder";
 
 type EventInfo = { hostNames: string; category: string | null; eventDate: string | null };
 
-// The Send panel: pick who gets what, see the exact WhatsApp message, send.
+// Who sends: the Après-midi number (automatic, in the background, with
+// delivery ticks) or the host's own WhatsApp (one chat at a time, guided).
+type Via = "app" | "self";
+
+// The Send panel: pick who gets what and who sends it, see the exact
+// message, send.
 export default function SendSheet({
   open,
   onClose,
@@ -22,6 +30,8 @@ export default function SendSheet({
   selected,
   event,
   linkBase,
+  ctx,
+  onGuided,
 }: {
   open: boolean;
   onClose: () => void;
@@ -31,7 +41,11 @@ export default function SendSheet({
   selected: Set<string>;
   event: EventInfo;
   linkBase: string;
+  ctx: ShareContext;
+  // Start sending from the host's own WhatsApp, one guest at a time.
+  onGuided: (guests: DashboardGuest[], kind: GuidedKind) => void;
 }) {
+  const [via, setVia] = useState<Via>("app");
   const notSent = guests.filter(notYetInvited);
   const remindable = guests.filter(canRemind);
   const selectedGuests = guests.filter((g) => selected.has(g.id));
@@ -59,7 +73,13 @@ export default function SendSheet({
           },
         ]
       : []),
-    { mode: "reminder", title: "Remind guests who haven't replied", detail: "Only guests whose invitation arrived. At most one reminder a day each.", count: remindable.length, icon: BellRinging },
+    {
+      mode: "reminder",
+      title: "Remind guests who haven't replied",
+      detail: "Only guests who have their invitation. From Après-midi, at most one reminder a day each.",
+      count: remindable.length,
+      icon: BellRinging,
+    },
   ];
 
   const [mode, setMode] = useState<SendMode>(initialMode);
@@ -70,37 +90,64 @@ export default function SendSheet({
   const link = { siteUrl: linkMatch?.[1] ?? "", slug: linkMatch?.[2] ?? "" };
   const pool = chosen.mode === "reminder" ? remindable : chosen.mode === "selected" ? guests.filter((g) => selectedIds.includes(g.id)) : notSent;
   const sample = pool[0] ?? guests[0];
+  const sampleGuest = { name: sample?.name ?? "Guest name", seats: sample?.seats ?? 2, token: sample?.token ?? "…" };
   const preview =
-    chosen.mode === "reminder"
-      ? reminderTemplate(event, { name: sample?.name ?? "Guest name" }, { ...link, token: sample?.token ?? "…" }).preview
-      : invitationTemplate(event, { name: sample?.name ?? "Guest name", seats: sample?.seats ?? 2 }, { ...link, token: sample?.token ?? "…" }).preview;
-  // The preview ends with "[Button] url": shown as a button under the bubble.
-  const [bodyText, buttonLine] = preview.split(/\n\n(?=\[)/);
+    via === "self"
+      ? chosen.mode === "reminder"
+        ? shareReminder(ctx.event, sampleGuest, linkBase + sampleGuest.token)
+        : guestShareText(ctx, sampleGuest)
+      : chosen.mode === "reminder"
+        ? reminderTemplate(event, sampleGuest, { ...link, token: sampleGuest.token }).preview
+        : invitationTemplate(event, sampleGuest, { ...link, token: sampleGuest.token }).preview;
+  // The template preview ends with "[Button] url": shown as a button under
+  // the bubble. The host's own message is plain text with the link inside.
+  const [bodyText, buttonLine] = via === "self" ? [preview, undefined] : preview.split(/\n\n(?=\[)/);
   const buttonLabel = buttonLine?.match(/^\[(.+?)\]/)?.[1];
 
   function go() {
+    if (via === "self") {
+      onGuided(pool, chosen.mode === "reminder" ? "reminder" : "invite");
+      return;
+    }
     if (chosen.mode === "reminder") sender.remind();
     else sender.send(chosen.mode === "selected" ? selectedIds : notSent.map((g) => g.id));
     onClose();
   }
 
   const noun = chosen.mode === "reminder" ? "reminder" : "invitation";
+  const first = sample ? sample.name.split(/\s+/)[0] : null;
+  // "?host=1": looking doesn't count as the guest opening it.
+  const viewHref = sample ? `${new URL(linkBase).pathname}${sample.token}?host=1` : null;
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title="Send on WhatsApp"
-      description="Messages go out from the Après-midi number, one by one, in your name."
+      title="Send invitations"
+      description="Choose who gets what, and whose WhatsApp it comes from."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" icon={<WhatsappLogo size={16} weight="fill" />} disabled={chosen.count === 0 || sender.pending} onClick={go}>
-            {chosen.count === 0 ? "Nobody to send to" : `Send ${chosen.count} ${noun}${chosen.count === 1 ? "" : "s"}`}
+          <Button
+            variant={via === "self" ? "whatsapp" : "primary"}
+            icon={<WhatsappLogo size={16} weight="fill" />}
+            disabled={chosen.count === 0 || sender.pending || Boolean(ctx.closedReason)}
+            onClick={go}
+          >
+            {chosen.count === 0
+              ? "Nobody to send to"
+              : via === "self"
+                ? `Start with ${first ?? "the first guest"} · ${chosen.count}`
+                : `Send ${chosen.count} ${noun}${chosen.count === 1 ? "" : "s"}`}
           </Button>
         </>
       }
     >
+      {ctx.closedReason && (
+        <p role="alert" className="mb-4 rounded-2xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
+          {ctx.closedReason} Nothing more can be sent.
+        </p>
+      )}
       <fieldset>
         <legend className="mb-2.5 text-[13px] font-semibold text-[var(--ink)]/65">What to send</legend>
         <div className="flex flex-col gap-2">
@@ -145,19 +192,88 @@ export default function SendSheet({
         )}
       </fieldset>
 
+      <fieldset className="mt-6">
+        <legend className="mb-2.5 text-[13px] font-semibold text-[var(--ink)]/65">Send from</legend>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {(
+            [
+              {
+                value: "app",
+                title: "Après-midi's WhatsApp",
+                detail: "Automatic. Goes out in the background, with delivered and read ticks.",
+                icon: <PaperPlaneTilt size={16} />,
+              },
+              {
+                value: "self",
+                title: "My WhatsApp",
+                detail: "From your number, with your own words. You press send for each guest.",
+                icon: <DeviceMobile size={16} />,
+              },
+            ] as const
+          ).map((o) => {
+            const active = via === o.value;
+            return (
+              <label
+                key={o.value}
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition ${
+                  active ? "border-[var(--ink)] bg-[var(--cream)]" : "border-[var(--line)] hover:border-black/20"
+                }`}
+              >
+                <input type="radio" name="send-via" className="sr-only" checked={active} onChange={() => setVia(o.value)} />
+                <span
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                    active ? (o.value === "self" ? "bg-[var(--whatsapp)] text-white" : "bg-[var(--ink)] text-[var(--cream)]") : "bg-black/[0.05] text-[var(--ink)]/60"
+                  }`}
+                >
+                  {o.icon}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14px] font-semibold">{o.title}</span>
+                  <span className="mt-0.5 block text-[13px] leading-snug text-[var(--ink)]/65">{o.detail}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        {via === "self" && chosen.count > 1 && (
+          <p className="mt-2 text-[12px] leading-snug text-[var(--ink)]/65">
+            WhatsApp opens one chat at a time from a personal number, so we&apos;ll take you through them: open, send, come back, next.
+          </p>
+        )}
+      </fieldset>
+
       <div className="mt-6">
-        <p className="mb-2.5 text-[13px] font-semibold text-[var(--ink)]/65">
-          What {sample ? sample.name.split(/\s+/)[0] : "each guest"} will receive
-        </p>
+        <p className="mb-2.5 text-[13px] font-semibold text-[var(--ink)]/65">What {first ?? "each guest"} will receive</p>
         <div className="rounded-2xl bg-[#ECE5DD] p-3.5">
-          <div className="max-w-[92%] rounded-2xl rounded-tl-md bg-white p-3.5 shadow-[0_1px_1px_rgba(0,0,0,0.08)]">
+          <div
+            className={`max-w-[92%] rounded-2xl p-3.5 shadow-[0_1px_1px_rgba(0,0,0,0.08)] ${
+              via === "self" ? "ml-auto rounded-tr-md bg-[#DCF8C6]" : "rounded-tl-md bg-white"
+            }`}
+          >
             <p className="whitespace-pre-wrap text-[14px] leading-relaxed">{bodyText}</p>
             {buttonLabel && (
               <p className="mt-3 border-t border-black/[0.07] pt-2.5 text-center text-[14px] font-semibold text-[#027EB5]">{buttonLabel}</p>
             )}
           </div>
         </div>
-        <p className="mt-2 text-[12px] text-[var(--ink)]/65">Each guest sees their own name, seats and personal link.</p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="text-[12px] text-[var(--ink)]/65">
+            {via === "self"
+              ? "Each guest gets their own name and link. Edit the words from any guest's Send panel."
+              : "Each guest sees their own name, seats and personal link."}
+          </p>
+          {viewHref && (
+            <a
+              href={viewHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--ink)] underline underline-offset-2"
+            >
+              Open {first}&apos;s invitation
+              <ArrowSquareOut size={12} />
+            </a>
+          )}
+        </div>
       </div>
     </Sheet>
   );
