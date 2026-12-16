@@ -94,8 +94,8 @@
   .tl-sec { --tl: #F57E1E; }
   .tl-title { font: 400 50px/1 "Ms Madi", cursive; color: var(--tl); }
   .tl { position: relative; height: 530px; margin: 20px auto 0; max-width: 346px; }
-  .tl-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .tl-line path { fill: none; stroke: var(--tl); stroke-width: 1.6; stroke-linecap: round; }
+  .tl-line { position: absolute; left: 50%; top: 0; width: 346px; height: 530px; margin-left: -173px; overflow: visible; }
+  .tl-line path { fill: none; stroke: var(--tl); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .tl-line .tl-heart { fill: none; stroke-width: 1.5; }
   .tl-row { position: absolute; left: 0; right: 0; height: 240px; }
   .tl-row.r1 { top: 34px; } .tl-row.r2 { top: 306px; }
@@ -153,12 +153,9 @@
   <section class="tl-sec">
     <div class="tl-title reveal">The Big Day</div>
     <div class="tl" id="tl">
-      <svg class="tl-line" viewBox="0 0 346 530" preserveAspectRatio="none" aria-hidden="true">
-        <defs><filter id="wob" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter></defs>
-        <g filter="url(#wob)">
-        <path id="tlpath" d="M173 0 C 160 30, 192 62, 178 100 S 148 160, 164 196 C 174 222, 214 236, 207 262 C 200 288, 162 282, 168 260 C 174 238, 212 252, 202 292 S 146 350, 162 395 S 196 452, 173 486"/>
-        <path id="tlheart" class="tl-heart" d="M173 520 C 160 509, 152 501, 158 494 C 163 488, 170 491, 173 497 C 176 491, 183 488, 188 494 C 194 501, 186 509, 173 520 Z"/>
-        </g>
+      <svg class="tl-line" viewBox="0 0 346 530" aria-hidden="true">
+        <path id="tlpath" d="M150 50 C 186 44, 214 70, 206 118 C 199 160, 160 186, 154 228 C 148 268, 186 290, 184 330 C 182 372, 166 400, 170 440 C 173 466, 174 480, 173 492"/>
+        <path id="tlheart" class="tl-heart" d="M173 524 C 161 514, 153 506, 158 498 C 162 492, 169 493, 173 499 C 177 493, 184 492, 188 498 C 193 506, 185 514, 173 524 Z"/>
       </svg>
       <div class="tl-row r1">
         <div class="tl-txt left reveal">
