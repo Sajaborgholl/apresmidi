@@ -91,12 +91,12 @@
   .end .script { font-size: 46px; }
 
   /* timeline (orange, hand-drawn) */
-  .tl-sec { --tl: #F57E1E; }
+  .tl-sec { --tl: var(--brown); }
   .tl-title { font: 400 50px/1 "Ms Madi", cursive; color: var(--tl); }
   .tl { position: relative; height: 530px; margin: 20px auto 0; max-width: 346px; }
   .tl-line { position: absolute; left: 50%; top: 0; width: 346px; height: 530px; margin-left: -173px; overflow: visible; }
-  .tl-line path { fill: none; stroke: var(--tl); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .tl-line .tl-heart { fill: none; stroke-width: 1.5; }
+  .tl-line path { fill: none; stroke: var(--tl); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .tl-heart-img { position: absolute; left: 50%; top: 478px; width: 50px; margin-left: -25px; opacity: 0; }
   .tl-row { position: absolute; left: 0; right: 0; height: 240px; }
   .tl-row.r1 { top: 34px; } .tl-row.r2 { top: 306px; }
   .tl-txt { position: absolute; top: 0; width: 48%; color: var(--tl); }
@@ -154,9 +154,11 @@
     <div class="tl-title reveal">The Big Day</div>
     <div class="tl" id="tl">
       <svg class="tl-line" viewBox="0 0 346 530" aria-hidden="true">
-        <path id="tlpath" d="M150 50 C 186 44, 214 70, 206 118 C 199 160, 160 186, 154 228 C 148 268, 186 290, 184 330 C 182 372, 166 400, 170 440 C 173 466, 174 480, 173 492"/>
-        <path id="tlheart" class="tl-heart" d="M173 524 C 161 514, 153 506, 158 498 C 162 492, 169 493, 173 499 C 177 493, 184 492, 188 498 C 193 506, 185 514, 173 524 Z"/>
+        <defs><filter id="pen" x="-10%" y="-2%" width="120%" height="104%"><feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter></defs>
+        <path filter="url(#pen)" id="tlpath" d="M150 50 C 186 44, 214 70, 206 118 C 199 160, 160 186, 154 228 C 148 268, 186 290, 184 330 C 182 372, 166 400, 170 440 C 173 466, 174 480, 173 492"/>
+        
       </svg>
+      <img class="tl-heart-img" id="tlheart" src="ico_heart.png" alt="">
       <div class="tl-row r1">
         <div class="tl-txt left reveal">
           <div class="tl-time">6:00 PM</div>
