@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Joanna & Georges · 26 June 2027</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Ms+Madi&display=swap" rel="stylesheet">
+<style>
+  :root { --orange: #FF5A1F; --pink: #FF6FA8; --blush: #FAD4D8; --peach: #FFC4A3; --mango: #FBB25A; --cream: #FDF1E4; --ink: #2B2220; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--cream); color: var(--ink); font-family: "Cormorant Garamond", serif; }
+  body.locked { overflow: hidden; height: 100%; }
+  img { display: block; }
+  .caps { font: 700 11px/1.5 "Cormorant Garamond", serif; letter-spacing: .3em; text-transform: uppercase; }
+  .script { font-family: "Ms Madi", cursive; font-weight: 400; }
+  p { font-size: 17px; line-height: 1.45; }
+  .btn { display: inline-block; padding: 10px 22px 9px; border-radius: 999px; border: 1.5px solid var(--orange); color: var(--orange); background: transparent;
+    font: 700 10.5px/1 "Cormorant Garamond", serif; letter-spacing: .24em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
+
+  /* ---------- opening ---------- */
+  .gate { position: fixed; inset: 0; z-index: 20; background: var(--cream); display: flex; align-items: center; justify-content: center; transition: opacity .9s ease; }
+  .gate.gone { opacity: 0; pointer-events: none; }
+  .stage { position: relative; width: 390px; height: 844px; flex: none; }
+  .g-title { position: absolute; left: 0; right: 0; top: 250px; text-align: center; color: var(--orange); white-space: nowrap; opacity: 0; transition: opacity 1s ease; }
+  .g-title.on { opacity: 1; }
+  .g-names { position: absolute; left: 0; right: 0; top: 278px; text-align: center; font-size: 46px; color: var(--orange); opacity: 0; transition: opacity 1s ease .4s; }
+  .g-names.on { opacity: 1; }
+  .rider { position: absolute; left: 0; top: 0; width: 300px; will-change: transform; pointer-events: none; }
+  .tap { position: absolute; left: 50%; top: 640px; transform: translate(-50%, 6px); opacity: 0; pointer-events: none; transition: opacity .7s, transform .7s; background: var(--cream); }
+  .tap.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; animation: breathe 2.4s ease-in-out 1s infinite; }
+  .tap.out { opacity: 0 !important; animation: none; pointer-events: none; }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 7px rgba(255,90,31,.09); } }
+
+  /* ---------- page ---------- */
+  .site { max-width: 460px; margin: 0 auto; overflow: hidden; }
+  section { position: relative; padding: 40px 22px; text-align: center; }
+  .reveal { opacity: 0; transform: translateY(16px); transition: opacity 1s ease, transform 1s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  .pen path { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); transition: stroke-dashoffset 1.8s cubic-bezier(.4,0,.2,1) .2s; }
+  .pen.in path { stroke-dashoffset: 0; }
+  .h2 { font-size: 46px; line-height: 1; color: var(--orange); }
+
+  /* hero */
+  .hero { padding-top: 30px; }
+  .vine { width: 100%; height: 34px; }
+  .vine path { fill: none; stroke: var(--orange); stroke-width: 1.6; stroke-linecap: round; }
+  .parents { margin-top: 28px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; font-size: 17px; line-height: 1.3; }
+  .parents i { width: 1px; height: 38px; background: var(--orange); opacity: .5; }
+  .request { margin-top: 22px; }
+  .names { margin-top: 22px; font-size: 64px; line-height: .95; color: var(--orange); }
+  .names span { display: block; font-size: 40px; line-height: .9; }
+  .strip { position: relative; margin: 34px auto 0; display: flex; justify-content: center; gap: 22px; font: 600 22px/1 "Cormorant Garamond", serif; color: var(--ink); }
+  .strip b { position: relative; font-weight: 700; color: var(--orange); }
+  .strip b svg { position: absolute; left: 50%; top: 50%; width: 58px; height: 46px; transform: translate(-50%,-52%); overflow: visible; }
+  .strip b svg path { fill: none; stroke: var(--orange); stroke-width: 1.6; stroke-linecap: round; }
+  .strip .dim { opacity: .45; }
+  .month { margin-top: 14px; color: var(--orange); }
+
+  /* orange bands */
+  .band { position: relative; background: var(--orange); color: var(--cream); margin: 26px 0; }
+  .band::before, .band::after { content: ""; position: absolute; left: 0; right: 0; height: 16px; background: var(--orange);
+    -webkit-mask: radial-gradient(circle at 12px 16px, transparent 11px, #000 11.5px) 0 0/24px 16px repeat-x;
+            mask: radial-gradient(circle at 12px 16px, transparent 11px, #000 11.5px) 0 0/24px 16px repeat-x; }
+  .band::before { top: -15px; transform: scaleY(-1); }
+  .band::after { bottom: -15px; }
+  .band .script { color: var(--cream); }
+  .quote { font-size: 56px; line-height: 1; }
+  .band .rings { width: 96px; margin: 14px auto 0; }
+
+  /* calendar */
+  .cal-wrap { position: relative; margin: 52px auto 0; width: 300px; padding: 70px 24px 22px; }
+  .cal-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .cal-frame path { fill: none; stroke: var(--orange); stroke-width: 1.6; stroke-linecap: round; }
+  .cal-bow { position: absolute; left: 50%; top: -46px; width: 84px; margin-left: -42px; }
+  .cal-m { font-size: 40px; color: var(--orange); line-height: 1; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 8px; margin-top: 14px; font: 600 14px/26px "Cormorant Garamond", serif; }
+  .cal .d { font: 700 9.5px/20px "Cormorant Garamond", serif; letter-spacing: .14em; color: var(--orange); }
+  .cal .on { position: relative; color: var(--cream); font-weight: 700; z-index: 0; }
+  .cal .on img { position: absolute; left: 50%; top: 50%; width: 38px; transform: translate(-50%,-50%); z-index: -1; }
+  .cal .on::before { content: ""; position: absolute; left: 50%; top: 50%; width: 22px; height: 20px; transform: translate(-50%,-48%); background: var(--pink); border-radius: 50%; z-index: -1; opacity: .9; }
+  .begins { margin-top: 34px; color: var(--orange); }
+  .count { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+  .count div { width: 64px; padding: 10px 0 8px; border-radius: 34px 34px 10px 10px; background: var(--peach); background: rgba(255,196,163,.42); }
+  .count b { display: block; font: 600 26px/1 "Cormorant Garamond", serif; color: var(--orange); }
+  .count i { display: block; margin-top: 5px; font: 700 8.5px/1 "Cormorant Garamond", serif; font-style: normal; letter-spacing: .2em; text-transform: uppercase; }
+
+  /* houses */
+  .houses { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 26px; }
+  .hcard { padding: 18px 10px 18px; border-radius: 18px; background: rgba(250,212,216,.45); }
+  .hcard img { width: 92%; max-width: 140px; margin: 0 auto 10px; }
+  .hcard.g img { transform: scaleX(-1); }
+  .hcard h3 { white-space: nowrap; font-size: clamp(22px, 6.4vw, 28px); line-height: 1; color: var(--orange); font-weight: 400; font-family: "Ms Madi", cursive; }
+  .hcard .t { margin-top: 8px; font: 700 13px/1 "Cormorant Garamond", serif; letter-spacing: .14em; color: var(--orange); }
+  .hcard p { margin-top: 8px; font-size: 14.5px; line-height: 1.3; }
+  .hcard .btn { margin-top: 12px; padding: 8px 14px 7px; font-size: 9.5px; letter-spacing: .18em; }
+
+  /* where: heart cards */
+  .hearts { position: relative; margin-top: 18px; }
+  .hc { position: relative; width: 290px; height: 268px; margin: 0 auto; }
+  .hc svg.shape { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hc .in { position: absolute; left: 0; right: 0; top: 62px; padding: 0 58px; }
+  .hc h3 { font: 700 11px/1 "Cormorant Garamond", serif; letter-spacing: .3em; text-transform: uppercase; color: var(--orange); }
+  .hc .time { margin-top: 10px; font-size: 40px; line-height: 1; color: var(--orange); }
+  .hc p { margin-top: 6px; font-size: 16px; line-height: 1.25; }
+  .hc .btn { margin-top: 12px; background: var(--cream); }
+  .hc + .hc { margin-top: -34px; }
+  .church { width: 138px; margin: 0 auto 8px; }
+  .dance { position: absolute; width: 92px; right: -2px; top: 340px; transform: rotate(4deg); }
+  .glassdoodle { position: absolute; width: 70px; left: 6px; top: 470px; transform: rotate(-8deg); }
+
+  /* timeline */
+  .tl { position: relative; height: 700px; max-width: 346px; margin: 26px auto 0; }
+  .tl-line { position: absolute; left: 50%; top: 0; width: 346px; height: 700px; margin-left: -173px; overflow: visible; }
+  .tl-line path { fill: none; stroke: var(--orange); stroke-width: 1.7; stroke-linecap: round; }
+  .tl-heart { position: absolute; left: 50%; top: 646px; width: 48px; margin-left: -24px; opacity: 0; transition: opacity .6s; }
+  .row { position: absolute; left: 0; right: 0; height: 190px; }
+  .txt { position: absolute; top: 0; width: 48%; }
+  .txt.l { left: 0; text-align: right; padding-right: 26px; }
+  .txt.r { right: 0; text-align: left; padding-left: 26px; }
+  .txt .tm { font-size: clamp(30px, 8.6vw, 38px); line-height: 1; color: var(--orange); white-space: nowrap; }
+  .txt .ev { margin-top: 8px; font: 700 10px/1.5 "Cormorant Garamond", serif; letter-spacing: .2em; text-transform: uppercase; }
+  .ico { position: absolute; top: 6px; width: 30%; }
+  .ico.r { right: 10px; } .ico.l { left: 10px; }
+
+  /* rsvp */
+  .rsvp-band { padding-top: 112px; padding-bottom: 50px; }
+  .rsvp-bow { position: absolute; left: 50%; top: -62px; width: 112px; margin-left: -56px; z-index: 2; }
+  .rsvp-band .h2 { color: var(--cream); font-size: 52px; }
+  .rsvp-band p { color: var(--cream); }
+  .dear { margin-top: 14px; font-size: 20px; }
+  .seats { margin-top: 4px; font-size: 15.5px; opacity: .9; }
+  .choice { display: flex; gap: 10px; justify-content: center; margin-top: 22px; }
+  .choice button, .rsvp-band .btn { border-color: var(--cream); color: var(--cream); }
+  .choice button { flex: 1; max-width: 156px; padding: 12px 0 11px; white-space: nowrap; letter-spacing: .08em; font-size: 9.5px; }
+  .choice button.sel { background: var(--cream); color: var(--orange); }
+  .guests { display: none; margin-top: 18px; color: var(--cream); }
+  .guests.on { display: block; }
+  .stepper { display: inline-flex; align-items: center; gap: 16px; margin-top: 8px; }
+  .stepper button { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--cream); background: none; color: var(--cream); font: 600 18px "Cormorant Garamond", serif; cursor: pointer; }
+  .stepper b { font: 600 26px/1 "Cormorant Garamond", serif; min-width: 20px; }
+  .send { display: none; margin-top: 20px; }
+  .thanks { display: none; margin-top: 18px; font-size: 19px; }
+  .by { margin-top: 18px; font-size: 14px; opacity: .85; }
+
+  /* ending */
+  .end { padding-top: 30px; padding-bottom: 0; }
+  .lights { width: 100%; max-width: 360px; margin: 0 auto; }
+  .end p { margin-top: 26px; }
+  .end .names { font-size: 54px; }
+  .road { position: relative; height: 230px; margin-top: 18px; }
+  .road img { position: absolute; bottom: 10px; width: 260px; left: -270px; }
+  .road.in img { animation: away 5.5s cubic-bezier(.45,0,.55,1) .3s forwards; }
+  @keyframes away { 0% { transform: translateX(0); } 45%, 60% { transform: translateX(330px); } 100% { transform: translateX(760px); } }
+  .foot { padding: 4px 0 34px; }
+</style>
+</head>
+<body class="locked">
+
+<div class="gate" id="gate">
+  <div class="stage" id="stage">
+    <div class="g-title caps" id="gt">You're invited to our wedding</div>
+    <div class="g-names script" id="gn">Joanna &amp; Georges</div>
+    <img class="rider" id="rider" src="vespa.webp" alt="Joanna and Georges on a Vespa">
+    <button class="btn tap" id="tap">Tap to open</button>
+  </div>
+</div>
+
+<main class="site" id="site" aria-hidden="true">
+
+  <!-- 2. hero -->
+  <section class="hero">
+    <svg class="vine pen" viewBox="0 0 340 34" preserveAspectRatio="none"><path d="M2 8 C 40 30, 70 30, 100 12 S 150 0, 170 16 S 220 32, 250 14 S 310 2, 338 22"/><path d="M170 16 c -8 -14, -22 -10, -16 -2 c 4 6, 12 4, 16 2 c 4 2, 12 4, 16 -2 c 6 -8, -8 -12, -16 2"/></svg>
+    <div class="parents reveal">
+      <div>Fady &amp; Helene<br>Khalil</div><i></i><div>Elie &amp; Hanane<br>Nassif</div>
+    </div>
+    <p class="request reveal">request the pleasure of your company<br>at the marriage of their children</p>
+    <div class="names script reveal">Joanna <span>&amp;</span> Georges</div>
+    <div class="strip reveal">
+      <span class="dim">24</span><span>25</span>
+      <b>26<svg class="pen" viewBox="0 0 58 46"><path d="M33 4 C 12 2, 2 14, 5 26 C 8 40, 34 45, 49 35 C 60 27, 55 9, 38 5 C 30 3, 22 6, 20 9"/></svg></b>
+      <span>27</span><span class="dim">28</span>
+    </div>
+    <div class="month caps reveal">June · 2027</div>
+  </section>
+
+  <!-- 3. band -->
+  <section class="band">
+    <div class="quote script reveal">happily ever after</div>
+    <img class="rings reveal" src="rings_cream.webp" alt="">
+  </section>
+
+  <!-- 4. save the date -->
+  <section>
+    <div class="cal-wrap reveal">
+      <svg class="cal-frame" viewBox="0 0 300 380" preserveAspectRatio="none"><path d="M20 14 C 60 4, 90 22, 120 10 S 190 2, 220 12 S 280 4, 288 22 C 298 60, 282 90, 292 130 S 284 210, 292 250 S 282 330, 290 360 C 270 376, 230 364, 190 372 S 110 366, 80 374 S 22 366, 12 356 C 2 320, 16 290, 8 250 S 14 170, 6 130 S 12 40, 20 14 Z"/></svg>
+      <img class="cal-bow" src="bow_pink.webp" alt="">
+      <div class="cal-m script">June</div>
+      <div class="cal" id="cal"></div>
+    </div>
+    <div class="begins caps reveal">Happily ever after begins in</div>
+    <div class="count reveal">
+      <div><b id="cd">0</b><i>Days</i></div><div><b id="ch">0</b><i>Hours</i></div><div><b id="cm">0</b><i>Mins</i></div><div><b id="cs">0</b><i>Secs</i></div>
+    </div>
+  </section>
+
+  <!-- 5. before the church -->
+  <section>
+    <div class="h2 script reveal">Before the church</div>
+    <div class="houses">
+      <div class="hcard reveal">
+        <img src="house.webp" alt="">
+        <h3>Joanna's house</h3>
+        <div class="t">[TIME]</div>
+        <p>Deychounieh<br>Badaan Street</p>
+        <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=Badaan+Street+Dekwaneh+Deychounieh+Lebanon">Location</a>
+      </div>
+      <div class="hcard g reveal">
+        <img src="house.webp" alt="">
+        <h3>Georges's house</h3>
+        <div class="t">[TIME]</div>
+        <p>Dekweneh<br>New Raouda</p>
+        <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=New+Rawda+Dekwaneh+Lebanon">Location</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. where -->
+  <section>
+    <img class="church reveal" src="church.webp" alt="">
+    <div class="h2 script reveal">Where</div>
+    <div class="hearts">
+      <div class="hc reveal">
+        <svg class="shape" viewBox="0 0 290 268"><path d="M145 262 C 92 222, 14 170, 10 98 C 7 44, 46 10, 88 12 C 118 14, 136 32, 145 54 C 154 32, 174 12, 204 12 C 248 12, 284 46, 280 100 C 276 170, 198 222, 145 262 Z" fill="#FAD4D8"/></svg>
+        <div class="in"><h3>The Ceremony</h3><div class="time script">6:00 PM</div><p>Mar Sassine Church<br>Beit Mery</p>
+          <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=Saint+Sassine+Church+Beit+Meri+Lebanon">Location</a></div>
+      </div>
+      <div class="hc reveal">
+        <svg class="shape" viewBox="0 0 290 268"><path d="M145 262 C 92 222, 14 170, 10 98 C 7 44, 46 10, 88 12 C 118 14, 136 32, 145 54 C 154 32, 174 12, 204 12 C 248 12, 284 46, 280 100 C 276 170, 198 222, 145 262 Z" fill="#FFC4A3" fill-opacity=".75"/></svg>
+        <div class="in"><h3>The Celebration</h3><div class="time script">7:30 PM</div><p>Grand House</p>
+          <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=Grand+House+Lebanon">Location</a></div>
+      </div>
+      <img class="dance reveal" src="dance.webp" alt="">
+    </div>
+  </section>
+
+  <!-- 7. timeline -->
+  <section>
+    <div class="h2 script reveal">The Big Day</div>
+    <div class="tl" id="tl">
+      <svg class="tl-line" viewBox="0 0 346 700" aria-hidden="true">
+        <path id="tlpath" d="M150 40 C 190 34, 216 62, 206 112 C 197 158, 158 190, 154 236 C 150 280, 190 306, 186 352 C 182 400, 150 420, 156 466 C 162 512, 196 534, 190 578 C 186 606, 176 620, 173 646"/>
+      </svg>
+      <img class="tl-heart" id="tlheart" src="heart_pink.webp" alt="">
+      <div class="row" style="top:22px">
+        <div class="txt l reveal"><div class="tm script">[time]</div><div class="ev">At the houses</div><div class="ev">Joanna's &amp; Georges's</div></div>
+        <img class="ico r reveal" src="house.webp" alt="" style="width:27%">
+      </div>
+      <div class="row" style="top:236px">
+        <img class="ico l reveal" src="rings.webp" alt="">
+        <div class="txt r reveal"><div class="tm script">6:00 PM</div><div class="ev">The Ceremony</div><div class="ev">Mar Sassine Church</div></div>
+      </div>
+      <div class="row" style="top:450px">
+        <div class="txt l reveal"><div class="tm script">7:30 PM</div><div class="ev">The Celebration</div><div class="ev">Grand House</div></div>
+        <img class="ico r reveal" src="glasses.webp" alt="" style="width:24%">
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. rsvp -->
+  <section class="band rsvp-band" style="margin-top:70px">
+    <img class="rsvp-bow" src="bow_pink.webp" alt="">
+    <div class="h2 script">Kindly reply</div>
+    <p class="dear">Dear Rami &amp; Nour,</p>
+    <p class="seats">we have reserved 2 seats in your honour</p>
+    <div class="choice" id="choice">
+      <button class="btn" data-v="yes">Joyfully accept</button>
+      <button class="btn" data-v="no">Regretfully decline</button>
+    </div>
+    <div class="guests" id="guests">
+      <div class="caps">Number of guests</div>
+      <div class="stepper"><button id="minus">−</button><b id="n">2</b><button id="plus">+</button></div>
+    </div>
+    <button class="btn send" id="send">Send reply</button>
+    <p class="thanks" id="thanks">Thank you, your reply has been sent.</p>
+    <p class="by">Kindly reply by [date]</p>
+  </section>
+
+  <!-- 9. ending -->
+  <section class="end">
+    <img class="lights reveal" src="lights.webp" alt="">
+    <p class="reveal">We can't wait to celebrate with you</p>
+    <div class="names script reveal">Joanna <span>&amp;</span> Georges</div>
+    <div class="road" id="road"><img src="vespa.webp" alt=""></div>
+    <div class="foot caps">26 · 06 · 2027</div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var S = $('stage'), rider = $('rider'), tap = $('tap'), gate = $('gate'), site = $('site');
+  function fit() { var k = Math.min(innerWidth / 390, innerHeight / 844); S.style.transform = 'scale(' + k + ')'; }
+  fit(); addEventListener('resize', fit);
+
+  // opening: in from the left, wait, (tap) ride off to the right
+  var RW = 300, RH = RW * 876 / 1100, REST = 195, GROUND = 600, T_IN = 1.7, T_OUT = 1.1;
+  function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function outC(p) { return 1 - Math.pow(1 - p, 3); }
+  function inC(p) { return p * p * p; }
+  var tapAt = null;
+  function render(t) {
+    var cx, lean = 0;
+    if (t < T_IN) { var p = clamp(t / T_IN); cx = -RW / 2 + (REST + RW / 2) * outC(p); lean = -2.5 * (1 - p); }
+    else if (tapAt === null || t < tapAt) cx = REST;
+    else { var q = clamp((t - tapAt) / T_OUT); cx = REST + (390 + RW / 2 + 30 - REST) * inC(q); lean = 2 * Math.min(1, q * 3); }
+    var bob = Math.sin(t * 2 * Math.PI * 3.1) * 1.8 + Math.sin(t * 2 * Math.PI * 7.3) * .5;
+    var rot = lean + Math.sin(t * 2 * Math.PI * 1.6) * .35;
+    rider.style.transform = 'translate(' + (cx - RW / 2).toFixed(1) + 'px,' + (GROUND - RH + bob).toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
+    tap.classList.toggle('on', t > T_IN + .3 && tapAt === null);
+  }
+  var t0 = null, seeking = false, opened = false;
+  function now() { return (performance.now() - t0) / 1000; }
+  function loop() { if (seeking) return; var t = now(); render(t); if (tapAt !== null && t > tapAt + T_OUT) { openSite(); return; } requestAnimationFrame(loop); }
+  function openSite() {
+    if (opened) return; opened = true;
+    site.removeAttribute('aria-hidden'); document.body.classList.remove('locked');
+    gate.classList.add('gone'); setTimeout(function () { gate.style.display = 'none'; }, 950); observe();
+  }
+  tap.addEventListener('click', function () { if (tapAt === null) { tapAt = now(); tap.classList.add('out'); } });
+  window.__seek = function (t, tp) { seeking = true; tapAt = tp == null ? null : tp; $('gt').classList.add('on'); $('gn').classList.add('on'); render(t); };
+  window.__open = function () { seeking = true; openSite(); };
+  render(0);
+  var pre = [rider.src].map(function (u) { return new Promise(function (r) { var i = new Image(); i.onload = i.onerror = r; i.src = u; }); });
+  Promise.all(pre).then(function () { setTimeout(function () { if (seeking) return; $('gt').classList.add('on'); $('gn').classList.add('on'); t0 = performance.now(); requestAnimationFrame(loop); }, 300); });
+
+  // reveal on scroll
+  function observe() {
+    var els = document.querySelectorAll('.reveal, .pen, #road');
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { threshold: .15 });
+    els.forEach(function (e) { io.observe(e); });
+  }
+
+  document.querySelectorAll('.pen path').forEach(function (p) { p.style.setProperty('--len', Math.ceil(p.getTotalLength() + 2)); });
+  // calendar June 2027 (1 June = Tuesday), weeks start Monday
+  var cal = $('cal'), h = '';
+  ['Mo','Tu','We','Th','Fr','Sa','Su'].forEach(function (d) { h += '<div class="d">' + d + '</div>'; });
+  h += '<div></div>';
+  for (var d = 1; d <= 30; d++) h += d === 26 ? '<div class="on"><img src="heart_pink.webp" alt="">26</div>' : '<div>' + d + '</div>';
+  cal.innerHTML = h;
+
+  // countdown to 26 June 2027 6:00 PM Beirut (UTC+3)
+  var target = Date.UTC(2027, 5, 26, 15, 0, 0);
+  function tick() { var s = Math.max(0, Math.floor((target - Date.now()) / 1000));
+    $('cd').textContent = Math.floor(s / 86400); $('ch').textContent = Math.floor(s % 86400 / 3600); $('cm').textContent = Math.floor(s % 3600 / 60); $('cs').textContent = s % 60; }
+  tick(); setInterval(tick, 1000);
+
+  // timeline line draws as you scroll
+  (function () {
+    var path = $('tlpath'), heart = $('tlheart'), tl = $('tl'), len = path.getTotalLength();
+    path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
+    function upd() { var r = tl.getBoundingClientRect(), p = clamp((innerHeight * .8 - r.top) / (r.height + innerHeight * .05));
+      path.style.strokeDashoffset = (len * (1 - p)).toFixed(1); heart.style.opacity = p > .97 ? 1 : 0; }
+    addEventListener('scroll', upd, { passive: true }); upd();
+    window.__tlFull = function () { removeEventListener('scroll', upd); path.style.strokeDashoffset = 0; heart.style.opacity = 1; };
+  })();
+
+  // RSVP demo (nothing is sent yet)
+  var n = 2, MAX = 2;
+  document.querySelectorAll('#choice button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('#choice button').forEach(function (x) { x.classList.toggle('sel', x === b); });
+      $('guests').classList.toggle('on', b.dataset.v === 'yes'); $('send').style.display = 'inline-block';
+    });
+  });
+  $('minus').onclick = function () { n = Math.max(1, n - 1); $('n').textContent = n; };
+  $('plus').onclick = function () { n = Math.min(MAX, n + 1); $('n').textContent = n; };
+  $('send').onclick = function () { $('send').style.display = 'none'; $('choice').style.display = 'none'; $('guests').classList.remove('on'); $('thanks').style.display = 'block'; };
+})();
+</script>
+</body>
+</html>
