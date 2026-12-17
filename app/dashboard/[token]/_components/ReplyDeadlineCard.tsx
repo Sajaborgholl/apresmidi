@@ -15,6 +15,7 @@ export default function ReplyDeadlineCard({
   replyBy,
   maxDate,
   closedText,
+  eventPassed,
 }: {
   token: string;
   // Saved deadline, "YYYY-MM-DD", or null.
@@ -23,6 +24,8 @@ export default function ReplyDeadlineCard({
   maxDate: string | null;
   // "Replies closed on …" when the saved deadline is over, else null.
   closedText: string | null;
+  // The event's day is over: replies are closed whatever the deadline.
+  eventPassed?: boolean;
 }) {
   const [value, setValue] = useState(replyBy ?? "");
   const [error, setError] = useState("");
@@ -50,6 +53,16 @@ export default function ReplyDeadlineCard({
       setSaved(date ? "Saved." : "Deadline removed. Guests can reply until your event day.");
       router.refresh();
     });
+  }
+
+  if (eventPassed) {
+    return (
+      <Card title="Reply deadline">
+        <p className="text-[14px] text-[var(--ink)]/75">
+          Your event has passed, so replies are closed. If the date is wrong, change it with Edit invitation.
+        </p>
+      </Card>
+    );
   }
 
   return (
@@ -101,7 +114,7 @@ export default function ReplyDeadlineCard({
           )}
         </p>
       )}
-      {closedText && <p className="mt-3 text-[13px] font-medium text-[var(--danger)]">{closedText}</p>}
+      {closedText && <p className="mt-3 rounded-2xl bg-[var(--waiting-soft)] px-3.5 py-2.5 text-[13px] text-[var(--ink)]">{closedText}</p>}
       {error && (
         <p role="alert" className="mt-3 text-[13px] font-medium text-[var(--danger)]">
           {error}

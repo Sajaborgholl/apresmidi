@@ -6,7 +6,7 @@ import { BASE_URL, getDashboardInvite } from "../_lib/data";
 import { updateInvite, type EditReturnTo } from "../actions";
 
 export const metadata: Metadata = {
-  title: "Edit your invite — Après-midi",
+  title: "Edit your invitation — Après-midi",
   robots: { index: false, follow: false },
 };
 

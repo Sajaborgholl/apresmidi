@@ -16,7 +16,7 @@ export default function DashboardNotFound() {
           <LinkBreak size={26} weight="bold" style={{ color: "var(--ink)" }} />
         </div>
         <h1 className="display text-2xl font-bold">This dashboard link doesn&apos;t work</h1>
-        <p className="mt-3 text-[14.5px] leading-relaxed text-[var(--ink)]/75">
+        <p className="mt-3 text-[15px] leading-relaxed text-[var(--ink)]/75">
           The link may be incomplete. WhatsApp sometimes cuts long links. Open it again from your email, or we&apos;ll send it to
           you.
         </p>

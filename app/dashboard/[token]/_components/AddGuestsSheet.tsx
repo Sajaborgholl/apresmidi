@@ -2,12 +2,12 @@
 
 import { useRef, useState, useTransition } from "react";
 import { AddressBook, Check, DownloadSimple, FileArrowUp, PaperPlaneTilt, X } from "@phosphor-icons/react";
-import { COUNTRY_CODES, dialCodeForCountry } from "@/lib/countryCodes";
+import { dialCodeForCountry } from "@/lib/countryCodes";
 import { MAX_GUESTS_PER_INVITE, MAX_SEATS_PER_GUEST, checkGuest, formatPhone } from "@/lib/guestRules";
 import { useHydrated } from "@/lib/useHydrated";
 import { addGuest, importGuests } from "../guestActions";
 import { contactPicker, pickContacts, readGuestFile, type ImportRow } from "../_lib/guestImport";
-import GuestForm, { DEFAULT_COUNTRY, fieldClass } from "./GuestForm";
+import GuestForm, { CountryOptions, DEFAULT_COUNTRY, fieldClass } from "./GuestForm";
 import { Button } from "./ui";
 import { Segmented, Sheet, type Say } from "./ui-client";
 
@@ -20,11 +20,7 @@ function ImportCountry({ value, onChange }: { value: string; onChange: (v: strin
     <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[var(--ink)]/60">
       Numbers without a country code are from
       <select value={value} onChange={(e) => onChange(e.target.value)} className={fieldClass}>
-        {COUNTRY_CODES.map((c) => (
-          <option key={c.name} value={c.name}>
-            {c.dial} {c.name}
-          </option>
-        ))}
+        <CountryOptions />
       </select>
     </label>
   );
@@ -55,6 +51,7 @@ export default function AddGuestsSheet({
   // that are already there.
   existing: { name: string; phone: string | null }[];
 }) {
+  const room = Math.max(0, MAX_GUESTS_PER_INVITE - existing.length);
   const [tab, setTab] = useState<Tab>("one");
   const [importCountry, setImportCountry] = useState(DEFAULT_COUNTRY);
   const [preview, setPreview] = useState<ImportRow[] | null>(null);
@@ -80,8 +77,8 @@ export default function AddGuestsSheet({
       if (parsed.length === 0) {
         setFileError(
           kind === "contacts"
-            ? "We couldn't find any contacts with a name or number in that file."
-            : "We couldn't find any guests in that file.",
+            ? "We couldn't find any contacts with a name or number in that file. Export it again as a vCard (.vcf), or use the Spreadsheet tab."
+            : "We couldn't find any guests in that file. Put names in the first column and WhatsApp numbers in the second, or use the Excel template.",
         );
       } else if (parsed.length > MAX_GUESTS_PER_INVITE) {
         setFileError(
@@ -113,7 +110,7 @@ export default function AddGuestsSheet({
         setPreview(picked);
       }
     } catch {
-      setFileError("Couldn't open your contacts.");
+      setFileError("Couldn't open your contacts. Try again, or upload a contacts file (.vcf).");
     }
   }
 
@@ -122,17 +119,20 @@ export default function AddGuestsSheet({
   const onList = new Map(existing.flatMap((g) => (g.phone ? [[g.phone, g.name] as const] : [])));
   const firstRow = new Map<string, number>();
   const checked = (preview ?? []).map((r, i): ReturnType<typeof checkGuest> => {
+    if (r.shortened) return { error: "Excel shortened this number. Format the column as Text and save again." };
+    if (!r.phone) return { error: "No WhatsApp number." };
     const c = checkGuest(r);
     if (!("guest" in c)) return c;
     const name = onList.get(c.guest.phone);
     if (name) return { error: `Already on your list (as ${name}).` };
     const earlier = firstRow.get(c.guest.phone);
-    if (earlier !== undefined) return { error: `Same number as row ${earlier + 1}.` };
+    if (earlier !== undefined) return { error: `Same number as row ${preview?.[earlier]?.row ?? earlier + 1}.` };
     firstRow.set(c.guest.phone, i);
     return c;
   });
   const valid = checked.flatMap((c) => ("guest" in c ? [c.guest] : []));
   const problems = checked.length - valid.length;
+  const overRoom = valid.length > room;
 
   function confirmImport() {
     startTransition(async () => {
@@ -142,7 +142,7 @@ export default function AddGuestsSheet({
       const skippedText = r.skipped.length
         ? ` ${r.skipped.length} skipped: ${r.skipped
             .slice(0, 3)
-            .map((s) => `${valid[s.line - 1]?.name ?? `line ${s.line}`} (${s.reason.replace(/\.$/, "").toLowerCase()})`)
+            .map((s) => `${valid[s.line - 1]?.name ?? `line ${s.line}`} (${shortReason(s.reason)})`)
             .join(", ")}${r.skipped.length > 3 ? "…" : ""}.`
         : "";
       if (r.added === 0) return setFileError(`No guests were added.${skippedText}`);
@@ -160,14 +160,14 @@ export default function AddGuestsSheet({
       title={preview ? "Check before adding" : "Add guests"}
       description={
         preview
-          ? `${valid.length} of ${preview.length} ready to add. Lines with a problem are skipped; you can add them by hand afterwards.`
+          ? `${valid.length} of ${preview.length} ready to add. Your list has room for ${room} more. Rows with a problem are skipped; you can add them by hand afterwards.`
           : "Each guest gets a personal invitation with their name and seats."
       }
       footer={
         preview ? (
           <>
             <Button onClick={() => setPreview(null)}>Back</Button>
-            <Button variant="primary" disabled={valid.length === 0 || pending} onClick={confirmImport}>
+            <Button variant="primary" disabled={valid.length === 0 || overRoom || pending} onClick={confirmImport}>
               {pending ? "Adding…" : `Add ${valid.length} guest${valid.length === 1 ? "" : "s"}`}
             </Button>
           </>
@@ -177,6 +177,12 @@ export default function AddGuestsSheet({
       {preview && fileError && (
         <p role="alert" className="mb-3 rounded-xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
           {fileError}
+        </p>
+      )}
+      {preview && overRoom && (
+        <p role="alert" className="mb-3 rounded-xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
+          That&apos;s {valid.length} guests, but your list has room for {room} more. Remove some rows from the file, or remove guests from
+          your list first.
         </p>
       )}
       {preview && problems > 0 && (
@@ -197,12 +203,12 @@ export default function AddGuestsSheet({
             if (onlyProblems && "guest" in c) return null;
             return (
               <li key={i} className="flex items-center gap-3 px-3.5 py-2.5">
-                <span className="w-5 shrink-0 text-right text-[12px] tabular-nums text-[var(--ink)]/65">{i + 1}</span>
+                <span className="w-12 shrink-0 text-[12px] tabular-nums text-[var(--ink)]/65">{r.row ? `Row ${r.row}` : i + 1}</span>
                 {"guest" in c ? (
                   <>
                     <Check size={14} weight="bold" className="shrink-0 text-[var(--coming)]" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">{c.guest.name}</span>
+                      <span dir="auto" className="block truncate font-semibold">{c.guest.name}</span>
                       <span className="block tabular-nums text-[12px] text-[var(--ink)]/65">
                         {formatPhone(c.guest.phone)} · {c.guest.seats} seat{c.guest.seats === 1 ? "" : "s"}
                       </span>
@@ -212,7 +218,10 @@ export default function AddGuestsSheet({
                   <>
                     <X size={14} weight="bold" className="shrink-0 text-[var(--danger)]" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">{r.name || "(no name)"}</span>
+                      <span dir="auto" className="block truncate font-semibold">
+                        {r.name || "(no name)"}
+                      </span>
+                      {r.raw && <span className="block truncate text-[12px] tabular-nums text-[var(--ink)]/65">{r.raw}</span>}
                       <span className="block text-[12px] text-[var(--danger)]">{c.error}</span>
                     </span>
                   </>
@@ -237,7 +246,8 @@ export default function AddGuestsSheet({
             ]}
           />
 
-          <div className="mt-5">
+          {/* A steady height, so the panel doesn't jump between tabs. */}
+          <div className="mt-5 min-h-[420px]">
             <input
               ref={contactsInput}
               type="file"
@@ -277,6 +287,8 @@ export default function AddGuestsSheet({
               </>
             ) : tab === "contacts" ? (
               <div className="flex flex-col gap-4">
+                {/* First: picked numbers are converted as soon as they come in. */}
+                <ImportCountry value={importCountry} onChange={setImportCountry} />
                 {canPickContacts ? (
                   <>
                     <Button variant="primary" onClick={fromContacts} icon={<AddressBook size={16} />}>
@@ -296,8 +308,8 @@ export default function AddGuestsSheet({
                 ) : (
                   <>
                     <p className="text-[13px] leading-relaxed text-[var(--ink)]/70">
-                      Picking contacts straight from your phone only works in Chrome on Android. Here, export your contacts as a file and
-                      choose it below, or use the Spreadsheet tab.
+                      Picking contacts straight from your phone only works in Chrome on Android. On this device, export your contacts as a
+                      file and choose it below, or use the Spreadsheet tab.
                     </p>
                     <button type="button" onClick={() => contactsInput.current?.click()} className={dropZoneClass}>
                       <AddressBook size={26} className="text-[var(--ink)]/65" />
@@ -324,8 +336,6 @@ export default function AddGuestsSheet({
                     </div>
                   </>
                 )}
-
-                <ImportCountry value={importCountry} onChange={setImportCountry} />
 
                 {fileError && (
                   <p role="alert" className="rounded-xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
@@ -385,4 +395,17 @@ export default function AddGuestsSheet({
       )}
     </Sheet>
   );
+}
+
+// A skip reason as a few words for the toast ("no number", "already on your
+// list"), not the full sentence written for the form.
+function shortReason(reason: string): string {
+  const r = reason.toLowerCase();
+  if (r.includes("already")) return "already on your list";
+  if (r.includes("twice") || r.includes("same number")) return "number twice in the file";
+  if (r.includes("full")) return "list full";
+  if (r.includes("number")) return "check the number";
+  if (r.includes("name")) return "no name";
+  if (r.includes("seat")) return "check the seats";
+  return reason.replace(/\.$/, "").toLowerCase();
 }

@@ -28,8 +28,9 @@ import { PhotoError, missingPhotoSlots, uploadInvitePhotos } from "@/lib/inviteP
 export type EditReturnTo = "overview" | "invitation";
 
 export async function updateInvite(token: string, returnTo: EditReturnTo, _prevState: FormState, formData: FormData): Promise<FormState> {
+  let deadlineCleared = false;
   try {
-    await saveInviteChanges(token, formData);
+    deadlineCleared = await saveInviteChanges(token, formData);
   } catch (err) {
     if (err instanceof EditInputError || err instanceof PhotoError) {
       return { error: err.message };
@@ -39,23 +40,26 @@ export async function updateInvite(token: string, returnTo: EditReturnTo, _prevS
   }
 
   // Outside the try: redirect() works by throwing, and must not be caught.
-  redirect(`/dashboard/${token}${returnTo === "invitation" ? "/invitation" : ""}?saved=1`);
+  // saved=2: saved, and the reply deadline was removed (it was after the new date).
+  redirect(`/dashboard/${token}${returnTo === "invitation" ? "/invitation" : ""}?saved=${deadlineCleared ? 2 : 1}`);
 }
 
 // Something wrong with what the host submitted; its message is shown as-is.
 class EditInputError extends Error {}
 
-async function saveInviteChanges(token: string, formData: FormData): Promise<void> {
+// Returns true when the reply deadline was removed because the event moved
+// to before it.
+async function saveInviteChanges(token: string, formData: FormData): Promise<boolean> {
   const supabaseAdmin = getSupabaseAdmin();
 
   const { data: invite } = await supabaseAdmin
     .from("invites")
-    .select("id, slug, status, photo_urls, templates(slug)")
+    .select("id, slug, status, photo_urls, reply_by, templates(slug)")
     .eq("dashboard_token", token)
     .maybeSingle();
 
   if (!invite || invite.status !== "live") {
-    throw new EditInputError("This invite can't be edited right now. Please reopen it from your dashboard link.");
+    throw new EditInputError("This dashboard link isn't working. Open it again from the message we sent you.");
   }
 
   // Same size/format rules as a new order: lib/inviteFields.ts.
@@ -87,6 +91,17 @@ async function saveInviteChanges(token: string, formData: FormData): Promise<voi
   // field the form never rendered (and so never submitted) can't be wiped.
   if (fields?.host_names) update.host_names = hostNames;
   if (fields?.event_date) update.event_date = eventDate;
+  // A reply deadline can't be after the event's day: moving the event
+  // earlier than it removes it (the host is told on the next screen).
+  let deadlineCleared = false;
+  const day = fields?.event_date ? parseWallClock(eventDate) : null;
+  if (day && invite.reply_by) {
+    const eventDay = `${day.year}-${String(day.month).padStart(2, "0")}-${String(day.day).padStart(2, "0")}`;
+    if (String(invite.reply_by).slice(0, 10) > eventDay) {
+      update.reply_by = null;
+      deadlineCleared = true;
+    }
+  }
   if (fields?.venue_name) update.venue_name = venueName;
   if (fields?.venue_map_url) update.venue_map_url = venueMapUrl;
   if (fields?.dress_code) update.dress_code = dressCode;
@@ -104,20 +119,21 @@ async function saveInviteChanges(token: string, formData: FormData): Promise<voi
   if (error) {
     throw new Error(`Could not save your changes: ${error.message}`);
   }
+  return deadlineCleared;
 }
 
 // The host's reply deadline (the Invitation tab): replies close after that
 // day, and sending stops. `date` is "YYYY-MM-DD", or null to remove it. It
 // can't be in the past, nor after the event's day.
 export async function setReplyDeadline(token: string, date: string | null): Promise<{ error: string } | { ok: true }> {
-  if (typeof token !== "string" || !token) return { error: "Please reopen your dashboard link." };
+  if (typeof token !== "string" || !token) return { error: "This dashboard link isn't working. Open it again from the message we sent you." };
   const supabaseAdmin = getSupabaseAdmin();
   const { data: invite } = await supabaseAdmin
     .from("invites")
     .select("id, status, event_date")
     .eq("dashboard_token", token)
     .maybeSingle();
-  if (!invite || invite.status !== "live") return { error: "Please reopen your dashboard link." };
+  if (!invite || invite.status !== "live") return { error: "This dashboard link isn't working. Open it again from the message we sent you." };
 
   let value: string | null = null;
   if (date) {
@@ -150,7 +166,7 @@ export async function setReplyDeadline(token: string, date: string | null): Prom
 // Share panel): "{name}" and "{link}" are filled per guest. Null or empty
 // goes back to the default text (lib/shareMessage.ts).
 export async function setShareMessage(token: string, text: string | null): Promise<{ error: string } | { ok: true }> {
-  if (typeof token !== "string" || !token) return { error: "Please reopen your dashboard link." };
+  if (typeof token !== "string" || !token) return { error: "This dashboard link isn't working. Open it again from the message we sent you." };
   const value = typeof text === "string" ? text.trim() : "";
   if (value.length > SHARE_MESSAGE_MAX) return { error: `Please keep your message under ${SHARE_MESSAGE_MAX} characters.` };
   if (!(await rateLimit("dash-share-message", token, 30, 10 * 60))) {
@@ -158,7 +174,7 @@ export async function setShareMessage(token: string, text: string | null): Promi
   }
   const supabaseAdmin = getSupabaseAdmin();
   const { data: invite } = await supabaseAdmin.from("invites").select("id, status").eq("dashboard_token", token).maybeSingle();
-  if (!invite || invite.status !== "live") return { error: "Please reopen your dashboard link." };
+  if (!invite || invite.status !== "live") return { error: "This dashboard link isn't working. Open it again from the message we sent you." };
 
   // The suggested text itself isn't stored, so it keeps up with any change.
   const stored = value && value !== DEFAULT_SHARE_MESSAGE ? value : null;
@@ -183,7 +199,7 @@ export async function setInviteMode(
   token: string,
   mode: InviteMode
 ): Promise<{ error: string } | { ok: true; code: string | null }> {
-  if (typeof token !== "string" || !token) return { error: "Please reopen your dashboard link." };
+  if (typeof token !== "string" || !token) return { error: "This dashboard link isn't working. Open it again from the message we sent you." };
   if (mode !== "personal" && mode !== "shared") return { error: "Please choose one of the two options." };
   if (!(await rateLimit("dash-invite-mode", token, 30, 10 * 60))) {
     return { error: "That's a lot of changes at once — please wait a minute and try again." };
@@ -194,7 +210,7 @@ export async function setInviteMode(
     .select("id, status, open_rsvp_token")
     .eq("dashboard_token", token)
     .maybeSingle();
-  if (!invite || invite.status !== "live") return { error: "Please reopen your dashboard link." };
+  if (!invite || invite.status !== "live") return { error: "This dashboard link isn't working. Open it again from the message we sent you." };
 
   const code = mode === "shared" ? (invite.open_rsvp_token ?? newGuestToken()) : null;
   const { error } = await supabaseAdmin

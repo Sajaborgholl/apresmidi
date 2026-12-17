@@ -4,7 +4,17 @@
 
 import { toLatinDigits } from "@/lib/guestRules";
 
-export type ImportRow = { name: string; phone: string; seats: string };
+// `row`: the row number in the spreadsheet (as Excel shows it), so the
+// preview can say "Row 4". `raw`: the number as it was written in the file.
+// `shortened`: Excel saved the number in its short form ("9.61707E+10"),
+// which has lost digits for good.
+export type ImportRow = { name: string; phone: string; seats: string; row?: number; raw?: string; shortened?: boolean };
+
+// "9.61707E+10": how Excel shows a long number it treats as a number, and
+// how it writes it into a .csv — the real digits are gone.
+export function isShortenedNumber(raw: string): boolean {
+  return /^\s*\d+(?:[.,]\d+)?e\+?\d+\s*$/i.test(raw);
+}
 
 // Numbers typed without a country code get the host's chosen one. Kept as
 // they are: "+961…", "00961…", and numbers that already start with the
@@ -106,12 +116,18 @@ export function rowsToGuests(cells: unknown[][], dial: string): ImportRow[] {
   const nameOf = (r: unknown[]) =>
     nameCol !== -1 ? text(r[nameCol]) : [firstCol, lastCol].filter((c) => c !== -1).map((c) => text(r[c])).filter(Boolean).join(" ");
   return body
-    .map((r) => ({
-      name: nameOf(r),
+    .map((r, i) => {
       // Google Contacts puts several numbers in one cell: "a ::: b".
-      phone: phoneCol === -1 ? "" : withCountryCode(text(r[phoneCol]).split(":::")[0].trim(), dial),
-      seats: seatsCol === -1 ? "1" : text(r[seatsCol]) || "1",
-    }))
+      const raw = phoneCol === -1 ? "" : text(r[phoneCol]).split(":::")[0].trim();
+      return {
+        name: nameOf(r),
+        phone: withCountryCode(raw, dial),
+        seats: seatsCol === -1 ? "1" : text(r[seatsCol]) || "1",
+        row: i + (hasHeader ? 2 : 1),
+        raw,
+        shortened: isShortenedNumber(raw),
+      };
+    })
     .filter((r) => r.name || r.phone);
 }
 
@@ -187,7 +203,7 @@ export function parseVcf(text: string, dial: string): ImportRow[] {
         card.tels[0];
       const name = (card.fn || card.n).replace(/\s+/g, " ").trim();
       const phone = withCountryCode(tel?.value ?? "", dial);
-      if (name || phone) rows.push({ name, phone, seats: "1" });
+      if (name || phone) rows.push({ name, phone, seats: "1", raw: tel?.value ?? "" });
       card = null;
     }
   }
@@ -239,6 +255,7 @@ export async function pickContacts(dial: string): Promise<ImportRow[]> {
       name: (p.name?.[0] ?? "").trim(),
       phone: withCountryCode(p.tel?.[0] ?? "", dial),
       seats: "1",
+      raw: p.tel?.[0] ?? "",
     }))
     .filter((r) => r.name || r.phone);
 }

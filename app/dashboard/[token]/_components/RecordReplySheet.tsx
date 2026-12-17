@@ -3,14 +3,13 @@
 import { greetingName } from "@/lib/shareMessage";
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus } from "@phosphor-icons/react";
 import { MAX_RSVP_MESSAGE_LENGTH, MAX_SEATS_PER_GUEST } from "@/lib/guestRules";
 import { MAX_LENGTH } from "@/lib/validation";
 import { addRecordedReply, recordReply } from "../guestActions";
 import type { DashboardGuest } from "../_lib/format";
 import { fieldClass } from "./GuestForm";
 import { Button } from "./ui";
-import { Sheet, type Say } from "./ui-client";
+import { Sheet, SheetActions, Stepper, type Say } from "./ui-client";
 
 // The host writes down a reply they got by phone, by message or in person:
 // for a guest on the list (`guest`), or — on the shared link — someone new
@@ -39,6 +38,8 @@ export default function RecordReplySheet({
   const [pending, startTransition] = useTransition();
 
   const who = guest ? greetingName(guest.name) : greetingName(name) || "They";
+  // The whole name in the confirmation, so it's clear whose reply was saved.
+  const fullName = guest ? guest.name : name.trim() || "They";
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -50,7 +51,11 @@ export default function RecordReplySheet({
       if ("error" in r) return setError(r.error);
       router.refresh();
       onClose();
-      say(attending ? `Saved: ${who} is coming${count > 1 ? ` (${count})` : ""}.` : `Saved: ${who} can't make it.`);
+      say(
+        attending
+          ? `Saved: ${fullName} ${fullName === "They" ? "are" : "is"} coming, ${count} ${count === 1 ? "person" : "people"}.`
+          : `Saved: ${fullName} ${fullName === "They" ? "are" : "is"} not coming.`
+      );
     });
   }
 
@@ -59,7 +64,7 @@ export default function RecordReplySheet({
       type="button"
       onClick={() => setAttending(value)}
       aria-pressed={attending === value}
-      className={`min-h-[44px] flex-1 rounded-full border text-[14px] font-semibold transition ${
+      className={`min-h-[44px] flex-1 rounded-full border text-[14px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)] ${
         attending === value
           ? value
             ? "border-transparent bg-[var(--coming)] text-white"
@@ -82,11 +87,11 @@ export default function RecordReplySheet({
           : "For someone who replied to you directly instead of through the link."
       }
     >
-      <form onSubmit={submit} className="flex flex-col gap-5">
+      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
         {!guest && (
           <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[var(--ink)]/60">
             Their name
-            <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_LENGTH.personName} required autoFocus />
+            <input dir="auto" className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_LENGTH.personName} required data-autofocus="" />
           </label>
         )}
 
@@ -101,37 +106,19 @@ export default function RecordReplySheet({
         {attending && (
           <div>
             <p className="mb-2 text-[13px] font-semibold text-[var(--ink)]/60">
-              How many are coming?{guest && guest.source !== "link" ? ` (up to ${cap})` : ""}
+              How many are coming?{guest && guest.source !== "link" && cap > 1 ? ` (up to ${cap})` : ""}
             </p>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                aria-label="One fewer"
-                onClick={() => setCount((c) => Math.max(1, c - 1))}
-                disabled={count <= 1}
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-black/15 bg-white transition hover:border-black/30 disabled:opacity-40"
-              >
-                <Minus size={14} weight="bold" />
-              </button>
-              <span className="display w-8 text-center text-[22px] font-bold tabular-nums" aria-live="polite">
-                {count}
-              </span>
-              <button
-                type="button"
-                aria-label="One more"
-                onClick={() => setCount((c) => Math.min(cap, c + 1))}
-                disabled={count >= cap}
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-black/15 bg-white transition hover:border-black/30 disabled:opacity-40"
-              >
-                <Plus size={14} weight="bold" />
-              </button>
-            </div>
+            {cap === 1 ? (
+              <p className="text-[14px] text-[var(--ink)]/75">1 seat: just them.</p>
+            ) : (
+              <Stepper value={count} max={cap} onChange={setCount} label="How many are coming" unit={["person", "people"]} />
+            )}
           </div>
         )}
 
         <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[var(--ink)]/60">
-          Note (optional)
-          <textarea
+          Message (optional)
+          <textarea dir="auto"
             className={`${fieldClass} resize-y`}
             rows={2}
             value={message}
@@ -146,12 +133,12 @@ export default function RecordReplySheet({
             {error}
           </p>
         )}
-        <div className="flex gap-2">
-          <Button type="submit" variant="primary" disabled={pending}>
+        <SheetActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={pending || attending === null || (!guest && !name.trim())}>
             {pending ? "Saving…" : "Save reply"}
           </Button>
-          <Button onClick={onClose}>Cancel</Button>
-        </div>
+        </SheetActions>
       </form>
     </Sheet>
   );

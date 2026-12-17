@@ -31,6 +31,8 @@ export type DashboardRsvp = {
   guest_count: number | null;
   message: string | null;
   created_at: string;
+  // Set when the reply was changed later.
+  updated_at?: string | null;
   // Written down by the host (the guest answered by phone or in person):
   // the note is the host's, not the guest's.
   recorded_by_host?: boolean;
@@ -172,16 +174,26 @@ export function summarizeRsvps(rsvps: DashboardRsvp[]) {
   return { accepted, declined, headcount, total: rsvps.length };
 }
 
-export function relativeTime(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diffMs / 60000);
+// "just now", "5 min ago", "2 hours ago", "yesterday", "3 days ago", then the
+// date ("5 Dec", with the year when it isn't this year). Lowercase, for the
+// middle of a sentence ("Replied 5 min ago"); relativeTimeLabel starts with a
+// capital for a time on its own.
+export function relativeTime(iso: string, now = Date.now()): string {
+  const then = new Date(iso);
+  const minutes = Math.floor((now - then.getTime()) / 60000);
   if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return formatDay(new Date(iso), { short: true, utc: false });
+  if (days === 1) return "yesterday";
+  if (days < 7) return `${days} days ago`;
+  return formatDay(then, { short: true, utc: false, year: then.getFullYear() !== new Date(now).getFullYear() });
+}
+
+export function relativeTimeLabel(iso: string, now = Date.now()): string {
+  const t = relativeTime(iso, now);
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 // Whole calendar days from today to the event (negative once it's past),

@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { SquaresFour, UsersThree, ChatCircleText, EnvelopeSimpleOpen, Lock, Check, Copy } from "@phosphor-icons/react";
-import { CountdownPill } from "./ui";
 import PrivateLinkSheet, { usePrivateLinkCopy } from "./PrivateLinkSheet";
 
 // Shown inside a tab the moment it's tapped, while its page loads (each tab
@@ -12,6 +11,18 @@ import PrivateLinkSheet, { usePrivateLinkCopy } from "./PrivateLinkSheet";
 function PendingMark() {
   const { pending } = useLinkStatus();
   return pending ? <span aria-hidden className="dash-pending" /> : null;
+}
+
+// When the host last looked at the Messages tab, kept in this browser, so the
+// phone tab bar's badge counts only messages that came in since.
+const seenKey = (token: string) => `dash-messages-seen-${token}`;
+function subscribeSeen(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener("dash-messages-seen", listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener("dash-messages-seen", listener);
+  };
 }
 
 const NAV = [
@@ -28,20 +39,45 @@ export default function Sidebar({
   token,
   hostNames,
   templateName,
-  eventDate,
   guestCount,
-  messageCount,
+  messageTimes,
 }: {
   token: string;
   hostNames: string;
   templateName: string | null;
-  eventDate: string | null;
   guestCount: number;
-  messageCount: number;
+  // When each message from a guest came in (or last changed).
+  messageTimes: string[];
 }) {
   const pathname = usePathname();
   const base = `/dashboard/${token}`;
   const isActive = (href: string) => (href === "" ? pathname === base : pathname.startsWith(base + href));
+  const messageCount = messageTimes.length;
+
+  // Opening the Messages tab marks everything there as seen.
+  const onMessages = pathname.startsWith(`${base}/messages`);
+  const latest = messageTimes.reduce((m, t) => (t > m ? t : m), "");
+  useEffect(() => {
+    if (!onMessages) return;
+    try {
+      localStorage.setItem(seenKey(token), latest || new Date().toISOString());
+      window.dispatchEvent(new Event("dash-messages-seen"));
+    } catch {
+      // Private browsing: the badge then counts every message.
+    }
+  }, [onMessages, latest, token]);
+  const seen = useSyncExternalStore(
+    subscribeSeen,
+    () => {
+      try {
+        return localStorage.getItem(seenKey(token));
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
+  const unseen = onMessages ? 0 : seen ? messageTimes.filter((t) => t > seen).length : messageCount;
   const count = (href: string) => (href === "/guests" ? guestCount : href === "/messages" ? messageCount : 0);
 
   // There's no account behind the dashboard: this link is the only way back
@@ -62,11 +98,13 @@ export default function Sidebar({
         </div>
 
         <div className="mx-3 rounded-2xl bg-[var(--cream)] px-4 py-3.5">
-          <p className="display truncate text-[16px] font-bold">{hostNames}</p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            {templateName && <span className="truncate text-[12px] text-[var(--ink)]/65">{templateName}</span>}
-            <CountdownPill eventDate={eventDate} />
-          </div>
+          <p dir="auto" className="display truncate text-[16px] font-bold">
+            {hostNames}
+          </p>
+          {/* The design's name, only when it says something the names don't. */}
+          {templateName && templateName.trim().toLowerCase() !== hostNames.trim().toLowerCase() && (
+            <p className="mt-0.5 truncate text-[12px] text-[var(--ink)]/65">{templateName}</p>
+          )}
         </div>
 
         <nav className="mt-4 flex flex-col gap-0.5 px-3" aria-label="Dashboard">
@@ -107,7 +145,7 @@ export default function Sidebar({
           <button
             type="button"
             onClick={copyDashboardLink}
-            className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-black/15 px-3 py-1.5 text-[12px] font-semibold transition hover:border-black/30 active:scale-[0.97]"
+            className="mt-2.5 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-black/15 px-3 text-[12px] font-semibold transition hover:border-black/30 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)]"
           >
             {copyState === "copied" ? <Check size={13} weight="bold" /> : <Copy size={13} />}
             {copyState === "copied" ? "Copied" : "Copy dashboard link"}
@@ -119,18 +157,20 @@ export default function Sidebar({
       </aside>
 
       {/* ---------- Mobile / tablet: top bar ---------- */}
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--line)] bg-white/90 px-4 py-1 backdrop-blur lg:hidden">
+      <div className="sticky top-0 z-30 flex h-[var(--dash-topbar)] items-center justify-between gap-3 border-b border-[var(--line)] bg-white/90 px-4 backdrop-blur lg:hidden">
         <Link href={base} className="shrink-0" aria-label="Overview">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.svg" alt="Après-midi" className="h-6 w-auto" />
         </Link>
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[13px] font-medium text-[var(--ink)]/65">{hostNames}</span>
+          <span dir="auto" className="truncate text-[13px] font-medium text-[var(--ink)]/65">
+            {hostNames}
+          </span>
           <button
             type="button"
             onClick={() => setLinkSheet(true)}
             aria-haspopup="dialog"
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-black/15 px-3 text-[12px] font-semibold transition active:scale-[0.97]"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-black/15 px-3 text-[12px] font-semibold transition active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)]"
           >
             <Lock size={13} />
             Private link
@@ -146,7 +186,7 @@ export default function Sidebar({
       >
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = isActive(href);
-          const n = href === "/messages" ? messageCount : 0;
+          const n = href === "/messages" ? unseen : 0;
           return (
             <Link
               key={label}
@@ -161,8 +201,9 @@ export default function Sidebar({
               </span>
               {label}
               <PendingMark />
+              {n > 0 && <span className="sr-only">, {n} new</span>}
               {n > 0 && (
-                <span className="absolute left-1/2 top-1.5 ml-2 min-w-[16px] rounded-full bg-[var(--blue-dark)] px-1 text-center text-[9.5px] font-bold leading-4 text-white">
+                <span aria-hidden="true" className="absolute left-1/2 top-1.5 ml-2 min-w-[18px] rounded-full bg-[var(--blue-dark)] px-1 text-center text-[12px] font-bold leading-[18px] text-white">
                   {n}
                 </span>
               )}

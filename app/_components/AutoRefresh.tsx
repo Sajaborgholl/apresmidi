@@ -8,12 +8,26 @@ import { useRouter } from "next/navigation";
 // endpoint needed. Used by: the order confirmation page (waiting on a
 // draft to flip to paid) and the owner dashboard (picking up new RSVPs
 // without a manual reload).
+// Skips while the tab is hidden or the device is offline (nothing to show,
+// and it would only fail), and refreshes at once when the host comes back.
 export default function AutoRefresh({ intervalMs = 5000 }: { intervalMs?: number }) {
   const router = useRouter();
 
   useEffect(() => {
-    const id = setInterval(() => router.refresh(), intervalMs);
-    return () => clearInterval(id);
+    const ready = () => document.visibilityState === "visible" && navigator.onLine;
+    const id = setInterval(() => {
+      if (ready()) router.refresh();
+    }, intervalMs);
+    const onBack = () => {
+      if (ready()) router.refresh();
+    };
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("online", onBack);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("online", onBack);
+    };
   }, [router, intervalMs]);
 
   return null;

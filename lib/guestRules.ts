@@ -79,8 +79,8 @@ export function checkGuest(
   { phoneOptional = false }: { phoneOptional?: boolean } = {}
 ): { guest: GuestInput } | { error: string } {
   const name = cleanGuestName(raw.name);
-  if (!name) return { error: "Add the guest's name." };
-  if (name.length > MAX_LENGTH.personName) return { error: `Names can be at most ${MAX_LENGTH.personName} characters.` };
+  if (!name) return { error: "Add their name." };
+  if (name.length > MAX_LENGTH.personName) return { error: `Names can be up to ${MAX_LENGTH.personName} characters.` };
 
   let phone = toLatinDigits(String(raw.phone ?? "")).trim();
   // "00961…" is the same as "+961…".

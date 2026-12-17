@@ -4,7 +4,6 @@ import { useMemo, useState, useTransition, type FormEvent, type ReactNode } from
 import { useRouter } from "next/navigation";
 import {
   ArrowSquareOut,
-  ChatCircleText,
   CheckSquare,
   Copy,
   DownloadSimple,
@@ -18,13 +17,17 @@ import {
 } from "@phosphor-icons/react";
 import CopyLinkButton from "@/app/_components/CopyLinkButton";
 import { MAX_LENGTH } from "@/lib/validation";
-import { deleteGuest, updateGuest } from "../guestActions";
+import { groupShareText } from "@/lib/shareMessage";
+import type { EventInfo } from "@/lib/whatsappTemplates";
+import { DuplicateTag, NoteChip } from "./guestChips";
+import { updateGuest } from "../guestActions";
+import { removeWithUndo } from "./removeGuests";
 import { duplicateGuestIds, relativeTime, type DashboardGuest } from "../_lib/format";
 import { downloadCsv, sheetDateTime, sheetText } from "../_lib/csv";
 import { fieldClass } from "./GuestForm";
 import RecordReplySheet from "./RecordReplySheet";
-import { Avatar, Badge, Button, Card, EmptyState, PageHeader, ReplyBadge } from "./ui";
-import { Menu, Segmented, Sheet, ToastView, useConfirm, useToast, type MenuItem } from "./ui-client";
+import { Avatar, Button, Card, EmptyState, PageHeader, ReplyBadge } from "./ui";
+import { Menu, Segmented, Sheet, SheetActions, ToastView, useConfirm, useToast, type MenuItem } from "./ui-client";
 
 type Filter = "all" | "coming" | "declined";
 
@@ -38,7 +41,7 @@ export default function SharedReplies({
   url,
   qr,
   personalLinkBase,
-  hostNames,
+  event,
   fileName,
   modeBar,
 }: {
@@ -50,7 +53,8 @@ export default function SharedReplies({
   qr: { svg: string; png: string; fileName: string } | null;
   // `${site}/i/${slug}/g/`, for guests with a personal link.
   personalLinkBase: string;
-  hostNames: string;
+  // For the words shared with the link ("…'s wedding on 17 August 2027").
+  event: EventInfo;
   fileName: string;
   modeBar: ReactNode;
 }) {
@@ -63,7 +67,6 @@ export default function SharedReplies({
   const [showQr, setShowQr] = useState(false);
   const { toast, show: say, dismiss } = useToast();
   const { confirm, element: confirmElement } = useConfirm();
-  const [, startTransition] = useTransition();
 
   const replied = guests.filter((g) => g.reply);
   const coming = replied.filter((g) => g.reply?.attending);
@@ -82,12 +85,13 @@ export default function SharedReplies({
   // The same name twice: likely one person who replied twice.
   const duplicates = useMemo(() => duplicateGuestIds(guests), [guests]);
 
-  const shareText = url ? `You're invited to ${hostNames}! Open the invitation and reply here: ${url}` : "";
+  const shareText = url ? groupShareText(event, url, true) : "";
+  const waiting = guests.filter((g) => !g.reply).length;
 
   function exportCsv() {
     downloadCsv(
       fileName,
-      ["Name", "Reply", "People coming", "Note", "Replied", "Came through"],
+      ["Name", "Reply", "People coming", "Message", "Replied", "Came through"],
       guests.map((g) => [
         sheetText(g.name),
         !g.reply ? "Waiting" : g.reply.attending ? "Coming" : "Not coming",
@@ -100,17 +104,7 @@ export default function SharedReplies({
   }
 
   async function remove(g: DashboardGuest) {
-    const ok = await confirm({
-      title: `Remove ${g.name}?`,
-      text: "They'll be taken off your list. Their reply is kept under “Earlier replies”.",
-      confirmLabel: "Remove",
-      danger: true,
-    });
-    if (!ok) return;
-    startTransition(async () => {
-      const r = await deleteGuest(token, g.id);
-      say("error" in r ? r.error : `${g.name} was removed.`, "error" in r);
-    });
+    await removeWithUndo({ token, list: [g], confirm, say, shared: true });
   }
 
   async function copyPersonal(g: DashboardGuest) {
@@ -118,17 +112,17 @@ export default function SharedReplies({
       await navigator.clipboard.writeText(personalLinkBase + g.token);
       say(`${g.name}'s personal link was copied.`);
     } catch {
-      say("Couldn't copy: your browser blocked it.", true);
+      say("Couldn't copy: your browser blocked it. Open their row's ⋯ menu on a computer, or ask us on WhatsApp.", true);
     }
   }
 
   function menuItems(g: DashboardGuest): MenuItem[] {
     const items: MenuItem[] = [
       { label: g.reply ? "Change their reply" : "Record their reply", icon: <CheckSquare size={16} />, onSelect: () => setRecording(g.id) },
-      { label: "Edit name", icon: <PencilSimple size={16} />, onSelect: () => setRenaming(g) },
+      { label: "Edit guest", icon: <PencilSimple size={16} />, onSelect: () => setRenaming(g) },
     ];
     if (g.source !== "link") items.push({ label: "Copy personal link", icon: <Copy size={16} />, onSelect: () => copyPersonal(g) });
-    items.push({ label: "Remove", icon: <Trash size={16} />, onSelect: () => remove(g), danger: true });
+    items.push({ label: "Remove guest", icon: <Trash size={16} />, onSelect: () => remove(g), danger: true });
     return items;
   }
 
@@ -151,7 +145,21 @@ export default function SharedReplies({
               {declined.length > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span>{declined.length} can&apos;t make it</span>
+                  <span>{declined.length} not coming</span>
+                </>
+              )}
+              {waiting > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{waiting} waiting</span>
+                </>
+              )}
+              {duplicates.size > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {duplicates.size} possible duplicate{duplicates.size === 1 ? "" : "s"}
+                  </span>
                 </>
               )}
             </>
@@ -169,6 +177,10 @@ export default function SharedReplies({
         {url ? (
           <>
             <CopyLinkButton label="Invitation link" url={url} />
+            <p className="mt-3 text-[12px] font-semibold text-[var(--ink)]/65">What your chats will see</p>
+            <p dir="auto" className="mt-1 whitespace-pre-wrap break-words rounded-2xl bg-[var(--cream)] px-3.5 py-2.5 text-[13px] leading-relaxed text-[var(--ink)]/80">
+              {shareText}
+            </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <Button href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} external variant="whatsapp" icon={<WhatsappLogo size={17} weight="fill" />}>
                 Share on WhatsApp
@@ -182,7 +194,7 @@ export default function SharedReplies({
                 QR code for printed cards
               </Button>
             )}
-            <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--ink)]/60">
+            <p className="mt-3 text-[13px] leading-relaxed text-[var(--ink)]/70">
               Anyone with this link can reply, so share it only with people you&apos;re inviting.
             </p>
           </>
@@ -215,7 +227,7 @@ export default function SharedReplies({
               <div className="flex items-center gap-1.5 md:ml-auto">
                 <label className="relative w-full md:w-52">
                   <MagnifyingGlass size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 opacity-40" />
-                  <input
+                  <input dir="auto"
                     type="search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -246,7 +258,21 @@ export default function SharedReplies({
             Share your link above. Each guest who replies appears here with how many are coming. Someone told you directly? Use Add a reply.
           </EmptyState>
         ) : rows.length === 0 ? (
-          <EmptyState icon={<MagnifyingGlass size={20} />} title="No replies match">
+          <EmptyState
+            icon={<MagnifyingGlass size={20} />}
+            title="No replies match"
+            action={
+              <Button
+                size="sm"
+                onClick={() => {
+                  setFilter("all");
+                  setQuery("");
+                }}
+              >
+                Show all replies
+              </Button>
+            }
+          >
             Try another filter or search.
           </EmptyState>
         ) : (
@@ -258,15 +284,11 @@ export default function SharedReplies({
                   <div className="flex items-center gap-3">
                     <Avatar name={g.name} muted={Boolean(g.reply && !g.reply.attending)} />
                     <div className="min-w-0 flex-1">
-                      <p className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-[14px] font-semibold">{g.name}</span>
-                        {duplicates.has(g.id) && (
-                          <Badge tone="waiting" title="Another reply has the same name. If it's the same person, remove one.">
-                            Possible duplicate
-                          </Badge>
-                        )}
+                      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span dir="auto" className="line-clamp-2 break-words text-[14px] font-semibold">{g.name}</span>
+                        {duplicates.has(g.id) && <DuplicateTag />}
                       </p>
-                      <p className="truncate text-[12.5px] text-[var(--ink)]/60">
+                      <p className="truncate text-[13px] text-[var(--ink)]/65">
                         {g.reply
                           ? `${g.reply.recorded_by_host ? "Recorded by you" : g.reply.changed ? "Changed" : "Replied"} ${relativeTime(g.reply.replied_at)}`
                           : "No reply yet"}
@@ -276,23 +298,12 @@ export default function SharedReplies({
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <ReplyBadge reply={g.reply} />
-                      {note && (
-                        <button
-                          type="button"
-                          onClick={() => setOpenNote(openNote === g.id ? null : g.id)}
-                          aria-expanded={openNote === g.id}
-                          aria-label={`Read ${g.name}'s note`}
-                          title="Read their note"
-                          className="rounded-full p-1 text-[var(--blue-dark)] transition hover:bg-[var(--blue)]/25"
-                        >
-                          <ChatCircleText size={17} weight="fill" />
-                        </button>
-                      )}
+                      {note && <NoteChip open={openNote === g.id} onClick={() => setOpenNote(openNote === g.id ? null : g.id)} name={g.name} />}
                       <Menu label={`Actions for ${g.name}`} items={menuItems(g)} />
                     </div>
                   </div>
                   {note && openNote === g.id && (
-                    <p className="dash-rise mt-3 rounded-2xl bg-[var(--cream)] px-4 py-3 text-[14px] leading-relaxed text-[var(--ink)]/80 md:ml-12">
+                    <p dir="auto" className="dash-rise mt-3 whitespace-pre-line break-words rounded-2xl bg-[var(--cream)] px-4 py-3 text-[14px] leading-relaxed text-[var(--ink)]/80 md:ml-12">
                       &ldquo;{note}&rdquo;
                     </p>
                   )}
@@ -360,23 +371,23 @@ function RenameSheet({
   }
 
   return (
-    <Sheet open onClose={onClose} title="Edit name" description="For your list only. Their reply stays the same.">
-      <form onSubmit={submit} className="flex flex-col gap-4">
+    <Sheet open onClose={onClose} title={`Edit ${guest.name}`} description="For your list only. Their reply stays the same.">
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[var(--ink)]/60">
           Name
-          <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_LENGTH.personName} required autoFocus />
+          <input dir="auto" className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_LENGTH.personName} required data-autofocus="" />
         </label>
         {error && (
           <p role="alert" className="rounded-xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
             {error}
           </p>
         )}
-        <div className="flex gap-2">
-          <Button type="submit" variant="primary" disabled={pending}>
+        <SheetActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={pending || !name.trim()}>
             {pending ? "Saving…" : "Save"}
           </Button>
-          <Button onClick={onClose}>Cancel</Button>
-        </div>
+        </SheetActions>
       </form>
     </Sheet>
   );

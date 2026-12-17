@@ -187,7 +187,7 @@ export default function GuidedSendSheet({
       ) : (
         <>
           <div className="rounded-2xl border border-[var(--line)] p-4">
-            <p className="display text-[20px] font-bold leading-tight">{g.name}</p>
+            <p dir="auto" className="display break-words text-[20px] font-bold leading-tight">{g.name}</p>
             <p className="mt-0.5 text-[13px] text-[var(--ink)]/65">
               {g.phone ? formatPhone(g.phone) : "No number"} · {g.seats} seat{g.seats === 1 ? "" : "s"}
             </p>

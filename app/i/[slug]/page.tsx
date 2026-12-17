@@ -1,3 +1,4 @@
+import { repliesClosed } from "@/lib/calendar";
 import { SAMPLE_GUEST } from "@/lib/guestRules";
 import { InvitePageBody, loadPublicInvite } from "./_lib/invitePage";
 
@@ -30,7 +31,15 @@ export default async function InvitePage({
   const guest = invite.is_demo
     ? SAMPLE_GUEST
     : query.sample === "1"
-      ? { ...SAMPLE_GUEST, name: "Guest Name", seats: 2, replyBy: invite.reply_by ?? null }
+      ? {
+          ...SAMPLE_GUEST,
+          name: "Guest Name",
+          seats: 2,
+          replyBy: invite.reply_by ?? null,
+          // The host's preview matches what guests get: a closed form once
+          // replies have closed.
+          closed: repliesClosed(invite.event_date, invite.reply_by),
+        }
       : null;
 
   return (

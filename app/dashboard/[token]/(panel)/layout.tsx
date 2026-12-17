@@ -8,7 +8,8 @@ import { getDashboardGuests, getDashboardInvite, getDashboardRsvps } from "../_l
 // intentionally linked to from anywhere crawlable, but keep it out of
 // search indexes as defense in depth too.
 export const metadata: Metadata = {
-  title: "Your dashboard — Après-midi",
+  // Each tab sets its own name ("Guests · Après-midi").
+  title: { template: "%s · Après-midi", default: "Overview · Après-midi" },
   robots: { index: false, follow: false },
 };
 
@@ -43,9 +44,8 @@ export default async function DashboardPanelLayout({
         token={token}
         hostNames={invite.host_names}
         templateName={invite.template?.name ?? null}
-        eventDate={invite.event_date}
         guestCount={guests.length}
-        messageCount={rsvps.filter((r) => r.message && !r.recorded_by_host).length}
+        messageTimes={rsvps.filter((r) => r.message && !r.recorded_by_host).map((r) => r.updated_at ?? r.created_at)}
       />
       {/* Bottom padding on phones clears the fixed tab bar. */}
       <main className="min-w-0 flex-1 px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-6 sm:px-6 md:px-10 lg:py-10">

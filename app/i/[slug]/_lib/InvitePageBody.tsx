@@ -32,6 +32,9 @@ export function InvitePageBody({
           all) from turning numbers on the page into tappable call links.
           React hoists this into <head>. Real invites are left as they are. */}
       {invite.is_demo && <meta name="format-detection" content="telephone=no" />}
+      {/* Inside a preview frame (a phone mock-up): it still scrolls, without
+          the desktop scrollbar drawn inside the phone. */}
+      {embedded && <style>{"html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}"}</style>}
       <TemplateComponent invite={invite} embedded={embedded} guest={guest} />
       {/* One small credit, the same on every design (the designs no longer
           have their own footers). Not inside previews (dashboard phone,

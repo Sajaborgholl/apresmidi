@@ -49,15 +49,15 @@ async function liveInvite(token: string) {
   return { ...invite, category };
 }
 
-const NOT_AVAILABLE = "Sending isn't available right now. Please reopen your dashboard link.";
+const NOT_AVAILABLE = "This dashboard link isn't working. Open it again from the message we sent you.";
 // Guests can't reply after the event's day, so nothing more is sent.
-const EVENT_PASSED = "Your event date has passed, so invitations and reminders can't be sent. If the date is wrong, change it with Edit invitation.";
+const EVENT_PASSED = "Your event date has passed, so nothing more can be sent. If the date is wrong, change it on the Invitation tab.";
 
 // Why nothing more can be sent (guests could no longer reply), or null.
 function sendingClosed(invite: { event_date: string | null; reply_by: string | null }): string | null {
   if (eventDayPassed(invite.event_date)) return EVENT_PASSED;
   if (invite.reply_by && replyDeadlinePassed(invite.reply_by)) {
-    return `Replies closed on ${formatReplyBy(invite.reply_by)}. Change the deadline on the Invitation tab to send more.`;
+    return `Replies closed on ${formatReplyBy(invite.reply_by)}. To send more, move the reply deadline on the Invitation tab.`;
   }
   return null;
 }

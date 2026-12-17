@@ -64,7 +64,7 @@ export default function InfoTip({ label, children }: { label: string; children: 
         onClick={() => setOpen(true)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        className="-m-1 flex items-center justify-center rounded-full p-1 text-[var(--ink)]/50 transition hover:text-[var(--ink)]/70 focus-visible:text-[var(--ink)]/70 focus-visible:outline-2 focus-visible:outline-[var(--blue-dark)]"
+        className="relative -m-1 flex items-center justify-center rounded-full p-1 text-[var(--ink)]/60 before:absolute before:-inset-[11px] before:content-[''] transition hover:text-[var(--ink)]/70 focus-visible:text-[var(--ink)]/70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--blue-dark)]"
       >
         <Info size={14} weight="bold" />
       </button>

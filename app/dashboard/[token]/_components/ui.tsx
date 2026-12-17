@@ -25,14 +25,16 @@ const VARIANT: Record<ButtonVariant, string> = {
   whatsapp: "bg-[var(--whatsapp)] text-[var(--ink)] hover:opacity-90",
 };
 const SIZE: Record<ButtonSize, string> = {
-  sm: "min-h-[34px] px-3 text-[13px]",
+  // The visible pill is 34px; an invisible layer above and below makes the
+  // tap area 44px, so small buttons are easy to hit on a phone.
+  sm: "relative min-h-[34px] px-3 text-[13px] before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-['']",
   md: "min-h-[42px] px-4 text-[14px]",
 };
 
 // The class string, for the odd element that can't be a <Button> (a file
 // input's label, a download link).
 export function buttonClass(variant: ButtonVariant = "secondary", size: ButtonSize = "md", extra = "") {
-  return `inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)] ${VARIANT[variant]} ${SIZE[size]} ${extra}`;
+  return `inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)] ${VARIANT[variant]} ${SIZE[size]} ${extra}`;
 }
 
 type ButtonProps = {
@@ -60,6 +62,7 @@ export function Button({ variant = "secondary", size = "md", icon, children, cla
       return (
         <a href={href} className={cls} download={download} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
           {inner}
+          {external && <span className="sr-only"> (opens in a new tab)</span>}
         </a>
       );
     }
@@ -88,7 +91,7 @@ export function IconButton({
       type="button"
       aria-label={label}
       title={label}
-      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--ink)]/60 transition hover:bg-black/[0.06] hover:text-[var(--ink)] active:scale-[0.94] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[var(--blue-dark)] ${className}`}
+      className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--ink)]/65 transition before:absolute before:-inset-1 before:content-[''] hover:bg-black/[0.06] hover:text-[var(--ink)] active:scale-[0.94] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)] ${className}`}
       {...rest}
     >
       {children}
@@ -118,7 +121,7 @@ export function Card({
   return (
     <section className={`rounded-[20px] border border-[var(--line)] bg-white ${className}`}>
       {head && (
-        <div className={`flex items-start justify-between gap-3 ${padded ? "px-5 pt-5 sm:px-6 sm:pt-6" : "border-b border-[var(--line)] px-5 py-4 sm:px-6"}`}>
+        <div className={`flex ${description ? "items-start" : "items-center"} justify-between gap-3 ${padded ? "px-5 pt-5 sm:px-6 sm:pt-6" : "border-b border-[var(--line)] px-5 py-4 sm:px-6"}`}>
           <div className="min-w-0">
             {title && <h2 className="display text-[16px] font-bold leading-tight">{title}</h2>}
             {description && <p className="mt-1 text-[13px] text-[var(--ink)]/65">{description}</p>}
@@ -136,7 +139,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         <h1 className="display text-[26px] font-bold leading-tight tracking-[-0.01em] md:text-[32px]">{title}</h1>
-        {subtitle && <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[14px] text-[var(--ink)]/60">{subtitle}</div>}
+        {subtitle && <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[14px] text-[var(--ink)]/70">{subtitle}</div>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
     </header>
@@ -187,7 +190,7 @@ export function StatTile({
     <div className="rounded-[20px] border border-[var(--line)] bg-white p-4 sm:p-5">
       <p className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]/65">
         {label}
-        {info && <InfoTip label={`About ${label}`}>{info}</InfoTip>}
+        {info && <InfoTip label={`About ${label.toLowerCase()}`}>{info}</InfoTip>}
       </p>
       <p className="mt-2 flex items-baseline gap-1.5">
         <span className="display text-[30px] font-bold leading-none tabular-nums sm:text-[34px]">{value}</span>
@@ -207,8 +210,9 @@ export function ProgressBar({ value, max, label }: { value: number; max: number;
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
-      aria-valuemax={max}
-      aria-valuenow={value}
+      aria-valuemax={Math.max(max, 1)}
+      aria-valuenow={max > 0 ? Math.min(value, max) : 0}
+      aria-valuetext={max > 0 ? `${value} of ${max}` : "None yet"}
     >
       <div className="h-full rounded-full bg-[var(--blue-dark)] transition-[width] duration-500" style={{ width: `${pct}%` }} />
     </div>
@@ -262,10 +266,17 @@ export function Avatar({ name, muted, size = "md" }: { name: string; muted?: boo
   );
 }
 
-// "In 12 days" / "Today" / "34 days ago".
+// "In 12 days" / "Tomorrow" / "Today" / "Yesterday" / "34 days ago".
 export function CountdownPill({ eventDate }: { eventDate: string | null }) {
   const days = daysUntil(eventDate);
   if (days === null) return null;
-  const text = days === 0 ? "Today" : days > 0 ? `In ${days} day${days === 1 ? "" : "s"}` : `${-days} day${days === -1 ? "" : "s"} ago`;
+  const text = countdownText(days);
   return <Badge tone={days >= 0 ? "info" : "neutral"}>{text}</Badge>;
+}
+
+export function countdownText(days: number): string {
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days === -1) return "Yesterday";
+  return days > 0 ? `In ${days} days` : `${-days} days ago`;
 }

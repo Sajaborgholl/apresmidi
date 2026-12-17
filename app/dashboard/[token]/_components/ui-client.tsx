@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { DotsThree, X } from "@phosphor-icons/react";
+import { Check, DotsThree, Minus, Plus, X } from "@phosphor-icons/react";
 import { Button, IconButton } from "./ui";
 
 // The dashboard's interactive building blocks (ui.tsx holds the static
@@ -39,18 +39,25 @@ export function Sheet({
   description,
   children,
   footer,
+  size = "panel",
 }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
   children: ReactNode;
-  // Pinned under the scrolling content (the main action).
+  // Pinned under the scrolling content: Cancel (or a secondary action)
+  // first, the main action last, so the main action is always on the right.
+  // A form's submit button goes here too, linked with its `form` attribute.
   footer?: ReactNode;
+  // "dialog": a short question ("Remove Rami?"), centred and only as tall as
+  // it needs on wider screens instead of a full-height side panel.
+  size?: "panel" | "dialog";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const descriptionId = useId();
 
   // While open, toasts show inside this panel (see toastSlots).
   useEffect(() => {
@@ -68,15 +75,22 @@ export function Sheet({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      d.showModal();
+      // The browser focuses the first button (the ×); a field or button
+      // marked data-autofocus takes the focus instead (the name field,
+      // Cancel in a confirmation).
+      d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    }
     if (!open && d.open) d.close();
   }, [open]);
 
   return (
     <dialog
       ref={ref}
-      className="dash-sheet"
+      className={size === "dialog" ? "dash-sheet dash-sheet-dialog" : "dash-sheet"}
       aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onClose={onClose}
       // A click on the backdrop lands on the <dialog> itself, never on its
       // content (which fills it).
@@ -91,7 +105,11 @@ export function Sheet({
               <h2 id={titleId} className="display text-[18px] font-bold leading-tight">
                 {title}
               </h2>
-              {description && <p className="mt-1 text-[13px] text-[var(--ink)]/65">{description}</p>}
+              {description && (
+                <p id={descriptionId} className="mt-1 text-[13px] text-[var(--ink)]/70">
+                  {description}
+                </p>
+              )}
             </div>
             <IconButton label="Close" onClick={onClose} className="-mr-2 -mt-1">
               <X size={18} />
@@ -99,7 +117,7 @@ export function Sheet({
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
           {footer && (
-            <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--line)] px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--line)] px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 max-sm:[&>*]:flex-1">
               {footer}
             </div>
           )}
@@ -114,6 +132,83 @@ export function Sheet({
         </div>
       )}
     </dialog>
+  );
+}
+
+// ---------------------------------------------------------------- SheetActions
+
+// A panel's buttons when they belong to a form inside it: they stay pinned to
+// the bottom of the panel while the form scrolls (so they never hide behind a
+// phone's keyboard). Cancel or a secondary action first, the main action
+// last (on the right); the same order as a Sheet's footer.
+export function SheetActions({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 mt-2 flex flex-wrap justify-end gap-2 border-t border-[var(--line)] bg-white px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 max-sm:[&>*]:flex-1">
+      {children}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Stepper
+
+// "− 2 +": a small whole number (seats, people coming). 44px buttons; the
+// arrow keys work on the number too.
+export function Stepper({
+  value,
+  min = 1,
+  max,
+  onChange,
+  label,
+  unit,
+}: {
+  value: number;
+  min?: number;
+  max: number;
+  onChange: (n: number) => void;
+  label: string;
+  // "seat" / "person": read out with the number ("2 seats").
+  unit: [singular: string, plural: string];
+}) {
+  const set = (n: number) => onChange(Math.min(max, Math.max(min, n)));
+  const btn =
+    "flex h-11 w-11 items-center justify-center rounded-full border border-black/15 bg-white transition hover:border-black/30 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)]";
+  return (
+    <div className="flex items-center gap-3">
+      <button type="button" aria-label="One fewer" onClick={() => set(value - 1)} disabled={value <= min} className={btn}>
+        <Minus size={14} weight="bold" />
+      </button>
+      <span
+        role="spinbutton"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={value}
+        aria-valuetext={`${value} ${value === 1 ? unit[0] : unit[1]}`}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp" || e.key === "ArrowRight") {
+            e.preventDefault();
+            set(value + 1);
+          } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            set(value - 1);
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            set(min);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            set(max);
+          }
+        }}
+        className="display w-8 rounded-lg text-center text-[22px] font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)]"
+      >
+        {value}
+      </span>
+      <button type="button" aria-label="One more" onClick={() => set(value + 1)} disabled={value >= max} className={btn}>
+        <Plus size={14} weight="bold" />
+      </button>
+      <span className="text-[13px] font-medium text-[var(--ink)]/65">{value === 1 ? unit[0] : unit[1]}</span>
+    </div>
   );
 }
 
@@ -137,11 +232,14 @@ export function useConfirm() {
   const element = request ? (
     <Sheet
       open
+      size="dialog"
       onClose={() => close(false)}
       title={request.title}
       footer={
         <>
-          <Button onClick={() => close(false)}>Cancel</Button>
+          <Button onClick={() => close(false)} data-autofocus="">
+            Cancel
+          </Button>
           <Button variant={request.danger ? "danger" : "primary"} onClick={() => close(true)}>
             {request.confirmLabel}
           </Button>
@@ -158,18 +256,34 @@ export type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
 // ---------------------------------------------------------------- Menu
 
+// `checked`: one choice of several (a sort order); shown and announced as
+// the current one.
 export type MenuItem =
-  | { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean; href?: undefined }
-  | { label: string; icon?: ReactNode; href: string; danger?: boolean; onSelect?: undefined };
+  | { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean; checked?: boolean; href?: undefined }
+  | { label: string; icon?: ReactNode; href: string; danger?: boolean; checked?: undefined; onSelect?: undefined };
 
 // A "⋯" button with a small list of actions. Arrow keys move between items,
-// Esc or a click elsewhere closes it. `up`: opens above the button (for a
-// bar pinned to the bottom of the screen). `triggerClassName`: the "⋯"
+// Esc, a click elsewhere or tabbing away closes it. It opens above the
+// button when there isn't room below (or always, with `up`: a bar pinned to
+// the bottom of the screen). `triggerClassName`: the "⋯"
 // button's look, in place of the default (e.g. on a dark bar).
 export function Menu({ label, items, up = false, triggerClassName }: { label: string; items: MenuItem[]; up?: boolean; triggerClassName?: string }) {
   const [open, setOpen] = useState(false);
+  const [flip, setFlip] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const above = up || flip;
+
+  function toggle() {
+    if (!open) {
+      // Room for the list below the button, above the phone's tab bar?
+      const rect = wrap.current?.getBoundingClientRect();
+      const needed = items.length * 46 + 24;
+      const bottomBar = window.matchMedia("(min-width: 1024px)").matches ? 0 : 72;
+      setFlip(Boolean(rect && window.innerHeight - bottomBar - rect.bottom < needed && rect.top > needed));
+    }
+    setOpen((o) => !o);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -177,12 +291,12 @@ export function Menu({ label, items, up = false, triggerClassName }: { label: st
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
-    list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    (list.current?.querySelector<HTMLElement>("[aria-checked=true]") ?? list.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
   function onKey(e: KeyboardEvent) {
-    const els = [...(list.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const els = [...(list.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
     const i = els.indexOf(document.activeElement as HTMLElement);
     if (e.key === "Escape") {
       e.stopPropagation();
@@ -198,18 +312,25 @@ export function Menu({ label, items, up = false, triggerClassName }: { label: st
   }
 
   const itemClass = (danger?: boolean) =>
-    `flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14px] font-medium outline-none transition hover:bg-black/[0.05] focus-visible:bg-black/[0.05] ${
+    `flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14px] font-medium transition hover:bg-black/[0.05] focus-visible:bg-black/[0.05] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue-dark)] ${
       danger ? "text-[var(--danger)]" : "text-[var(--ink)]"
     }`;
 
   return (
-    <div ref={wrap} className="relative" onKeyDown={onKey}>
+    <div
+      ref={wrap}
+      className="relative"
+      onKeyDown={onKey}
+      onBlur={(e) => {
+        if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       {triggerClassName ? (
-        <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={triggerClassName}>
+        <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle} className={triggerClassName}>
           <DotsThree size={20} weight="bold" />
         </button>
       ) : (
-        <IconButton label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <IconButton label={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
           <DotsThree size={20} weight="bold" />
         </IconButton>
       )}
@@ -218,7 +339,7 @@ export function Menu({ label, items, up = false, triggerClassName }: { label: st
           ref={list}
           role="menu"
           aria-label={label}
-          className={`dash-pop absolute right-0 z-30 w-52 rounded-2xl ${up ? "bottom-full mb-2" : "top-full mt-1"} border border-[var(--line)] bg-white p-1.5 shadow-[0_12px_40px_rgba(28,24,19,0.14)]`}
+          className={`dash-pop absolute right-0 z-30 w-56 rounded-2xl ${above ? "bottom-full mb-2" : "top-full mt-1"} border border-[var(--line)] bg-white p-1.5 shadow-[0_12px_40px_rgba(28,24,19,0.14)]`}
         >
           {items.map((it) =>
             it.href !== undefined ? (
@@ -233,20 +354,23 @@ export function Menu({ label, items, up = false, triggerClassName }: { label: st
               >
                 {it.icon}
                 {it.label}
+                <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : (
               <button
                 key={it.label}
-                role="menuitem"
+                role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={it.checked}
                 type="button"
-                className={itemClass(it.danger)}
+                className={`${itemClass(it.danger)} ${it.checked ? "font-semibold" : ""}`}
                 onClick={() => {
                   setOpen(false);
                   it.onSelect();
                 }}
               >
                 {it.icon}
-                {it.label}
+                <span className="flex-1">{it.label}</span>
+                {it.checked && <Check size={16} weight="bold" aria-hidden="true" className="text-[var(--blue-dark)]" />}
               </button>
             )
           )}
@@ -258,8 +382,8 @@ export function Menu({ label, items, up = false, triggerClassName }: { label: st
 
 // ---------------------------------------------------------------- Segmented
 
-// Filter tabs with counts. Scrolls sideways on a narrow screen rather than
-// wrapping.
+// Filter buttons with counts: a group of toggle buttons, the pressed one is
+// the current filter. Wraps onto a second line when there isn't room.
 export function Segmented<T extends string>({
   options,
   value,
@@ -274,17 +398,16 @@ export function Segmented<T extends string>({
   return (
     // The tabs wrap onto a second line when there isn't room, at every
     // width, so none (e.g. "Not coming") is ever cut off or hidden.
-    <div role="tablist" aria-label={label} className="flex max-w-full flex-wrap gap-1 self-start rounded-[20px] bg-black/[0.045] p-1">
+    <div role="group" aria-label={label} className="flex max-w-full flex-wrap gap-1 self-start rounded-[22px] bg-black/[0.045] p-1">
       {options.map((o) => {
         const active = o.value === value;
         return (
           <button
             key={o.value}
             type="button"
-            role="tab"
-            aria-selected={active}
+            aria-pressed={active}
             onClick={() => onChange(o.value)}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] transition ${
+            className={`flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--blue-dark)] ${
               active ? "bg-white font-semibold text-[var(--ink)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]" : "font-medium text-[var(--ink)]/65 hover:text-[var(--ink)]"
             }`}
           >
@@ -308,16 +431,13 @@ export type ToastOptions = { error?: boolean; action?: ToastAction };
 export type Say = (text: string, options?: boolean | ToastOptions) => void;
 
 // One short message at a time, bottom-centre: what just happened ("Rami was
-// added"). Errors, and toasts with a button, stay a little longer.
+// added"). Errors stay 8 seconds and toasts with a button 10; the countdown
+// pauses while the pointer is over the toast or focus is in it.
 export function useToast() {
   const [toast, setToast] = useState<Toast | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const show: Say = useCallback((text, options) => {
     const { error = false, action } = typeof options === "object" ? options : { error: Boolean(options) };
-    if (timer.current) clearTimeout(timer.current);
-    const t = { id: Date.now(), text, error, action };
-    setToast(t);
-    timer.current = setTimeout(() => setToast((cur) => (cur?.id === t.id ? null : cur)), error ? 8000 : action ? 8000 : 4500);
+    setToast({ id: Date.now(), text, error, action });
   }, []);
   const dismiss = useCallback(() => setToast(null), []);
   return { toast, show, dismiss };
@@ -342,15 +462,31 @@ export function ToastView({ toast, onDismiss, raised }: { toast: Toast | null; o
 }
 
 function ToastBody({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+  useEffect(() => {
+    if (paused) return;
+    const t = setTimeout(onDismiss, toast.error ? 8000 : toast.action ? 10000 : 4500);
+    return () => clearTimeout(t);
+  }, [paused, toast.id, toast.error, toast.action, onDismiss]);
   return (
         <div
           key={toast.id}
           role={toast.error ? "alert" : "status"}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+          }}
           className={`dash-rise pointer-events-auto flex max-w-md items-start gap-3 rounded-2xl px-4 py-3 text-[14px] font-medium shadow-[0_12px_40px_rgba(28,24,19,0.25)] ${
             toast.error ? "bg-[var(--danger)] text-white" : "bg-[var(--ink)] text-[var(--cream)]"
           }`}
         >
-          <span className="flex-1">{toast.text}</span>
+          <span dir="auto" className="flex-1 self-center">
+            {toast.text}
+          </span>
           {toast.action && (
             <button
               type="button"
@@ -358,12 +494,17 @@ function ToastBody({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
                 toast.action?.onClick();
                 onDismiss();
               }}
-              className="-my-1 shrink-0 rounded-full bg-white/15 px-3 py-1 text-[13px] font-semibold transition hover:bg-white/25"
+              className="relative -my-1 min-h-[32px] shrink-0 rounded-full bg-white/15 px-3.5 text-[13px] font-semibold transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               {toast.action.label}
             </button>
           )}
-          <button type="button" onClick={onDismiss} aria-label="Dismiss" className="-mr-1 shrink-0 rounded-full p-0.5 opacity-70 hover:opacity-100">
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss"
+            className="relative -my-1 -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-75 before:absolute before:-inset-1.5 before:content-[''] hover:opacity-100 focus-visible:outline-2 focus-visible:outline-white"
+          >
             <X size={14} />
           </button>
         </div>

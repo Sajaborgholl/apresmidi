@@ -4,6 +4,7 @@ import { startTransition, useActionState, useEffect, useMemo, useRef, useState }
 import { trackPixel } from "@/lib/metaPixel";
 import { STANDARD_PLAN } from "@/lib/plans";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Monitor, DeviceMobile, Lock, Eye, X, WarningCircle } from "@phosphor-icons/react";
 import type { TemplateFieldManifest } from "@/lib/templates/registry";
 import type { FormState, Invite } from "@/lib/types";
@@ -132,6 +133,36 @@ export default function CustomizePanel({
   // the simulated screen can be scaled to fit it. null until first measured.
   const stageRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<PreviewStage | null>(null);
+  const previewButtonRef = useRef<HTMLButtonElement>(null);
+  const closePreviewRef = useRef<HTMLButtonElement>(null);
+  // Below md the open preview sheet is a modal dialog: labelled, everything
+  // behind it inert (so focus stays inside), Esc closes it. From md up the
+  // same element is the docked preview column and none of that applies.
+  const phoneLayout = stage !== null && !stage.wide;
+  const previewModal = previewSheetOpen && phoneLayout;
+  useEffect(() => {
+    if (!previewModal) return;
+    const previewButton = previewButtonRef.current;
+    closePreviewRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewSheetOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    // Keys pressed inside the preview go to the iframe's own document (same
+    // origin), so Esc is listened for there too.
+    let frameWindow: Window | null = null;
+    try {
+      frameWindow = iframeRef.current?.contentWindow ?? null;
+      frameWindow?.addEventListener("keydown", onKey);
+    } catch {
+      frameWindow = null;
+    }
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      frameWindow?.removeEventListener("keydown", onKey);
+      previewButton?.focus();
+    };
+  }, [previewModal]);
 
   // Edit mode only: anything changed since the saved invite? Guards the
   // Back link and closing the tab so a host can't lose edits by accident.
@@ -139,38 +170,47 @@ export default function CustomizePanel({
     edit !== undefined &&
     ((Object.keys(edit.initialValues) as (keyof CustomizeValues)[]).some((k) => values[k] !== edit.initialValues[k]) ||
       photoPreviews.some((p, i) => p !== savedPhoto(i)));
-  useEffect(() => {
-    if (!dirty || isPending) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, isPending]);
 
   // The phone's back gesture (or the browser's Back button) leaves without
   // unloading the page, so beforeunload never fires. While there are unsaved
   // changes, an extra history entry for this same page catches it: going
-  // back lands on this page again, and the host is asked first.
+  // back lands on this page again, the entry is put straight back (so a
+  // second back while the host decides is caught too), and the leave dialog
+  // below asks first.
+  const router = useRouter();
   const saving = useRef(false);
   const mounted = useRef(true);
+  // Set once the host chose "Leave", so the guard lets the page go.
+  const leaving = useRef(false);
+  // What "Leave" in the leave dialog does: follow the Back link, or finish
+  // the back gesture. null: the dialog is closed.
+  const [leaveVia, setLeaveVia] = useState<"link" | "history" | null>(null);
+  const leaveDialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
+  // Closing the tab or reloading: the browser's own prompt (a page can't
+  // show its own there). Not once the host has chosen "Leave".
+  useEffect(() => {
+    if (!dirty || isPending) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!leaving.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, isPending]);
   useEffect(() => {
     if (!dirty || isPending) return;
     saving.current = false;
+    leaving.current = false;
     window.history.pushState(window.history.state, "");
-    let left = false;
     const onBack = () => {
-      if (window.confirm("Leave without saving? Your changes will be lost.")) {
-        left = true;
-        window.removeEventListener("popstate", onBack);
-        window.history.back();
-      } else {
-        window.history.pushState(window.history.state, "");
-      }
+      if (leaving.current) return;
+      window.history.pushState(window.history.state, "");
+      setLeaveVia("history");
     };
     window.addEventListener("popstate", onBack);
     return () => {
@@ -178,12 +218,41 @@ export default function CustomizePanel({
       // Changes undone by hand: take the extra entry away again. Not when
       // leaving the page (a link, or the save moving on to the Invitation
       // tab), which a step back would undo: checked once React is done.
-      if (left || saving.current) return;
+      if (leaving.current || saving.current) return;
       setTimeout(() => {
-        if (mounted.current && !saving.current) window.history.back();
+        if (mounted.current && !saving.current && !leaving.current) window.history.back();
       }, 0);
     };
   }, [dirty, isPending]);
+
+  // The leave dialog is a native <dialog>: showModal keeps focus inside it,
+  // and Esc closes it (its close event clears leaveVia, i.e. "Keep editing").
+  useEffect(() => {
+    const d = leaveDialogRef.current;
+    if (!d) return;
+    if (leaveVia && !d.open) d.showModal();
+    if (!leaveVia && d.open) d.close();
+  }, [leaveVia]);
+
+  function leaveWithoutSaving() {
+    if (!edit) return;
+    const via = leaveVia;
+    leaving.current = true;
+    setLeaveVia(null);
+    if (via === "history") {
+      // Back past the guard's extra entry and the page itself, to wherever
+      // the host came from. If there's nowhere to go back to (the editor was
+      // opened in a fresh tab), the page is still here a moment later: go to
+      // the dashboard instead.
+      window.history.go(-2);
+      const backHref = edit.backHref;
+      setTimeout(() => {
+        if (mounted.current) router.push(backHref);
+      }, 500);
+    } else {
+      router.push(edit.backHref);
+    }
+  }
 
   function handleValueChange(name: keyof CustomizeValues, value: string) {
     setValues((prev) => ({ ...prev, [name]: value }));
@@ -355,6 +424,9 @@ export default function CustomizePanel({
     );
   }, [previewReady, draftInvite]);
 
+  // Edit mode: nothing to save until something has changed.
+  const saveUnchanged = edit !== undefined && !dirty;
+
   return (
     <div
       // Full page, edge to edge: min-h-dvh keeps the white filling the screen
@@ -367,11 +439,13 @@ export default function CustomizePanel({
     >
       <ReloadOnBfcacheRestore />
       {/* ---------- Top chrome ---------- */}
-      <div className="flex items-center justify-between gap-4 px-6 py-3.5">
+      <div className="flex items-center justify-between gap-4 px-6 py-3.5" inert={previewModal}>
         <Link
           href={edit?.backHref ?? `/#occasion-${category}`}
           onClick={(e) => {
-            if (dirty && !window.confirm("Leave without saving? Your changes will be lost.")) e.preventDefault();
+            if (!dirty) return;
+            e.preventDefault();
+            setLeaveVia("link");
           }}
           className={
             edit
@@ -415,7 +489,7 @@ export default function CustomizePanel({
         <button
           type="submit"
           form={FORM_ID}
-          disabled={isPending || !hydrated}
+          disabled={isPending || !hydrated || saveUnchanged}
           className="hidden rounded-full px-5 py-2.5 text-sm font-semibold transition hover:opacity-90 active:scale-[0.97] disabled:opacity-60 md:inline-flex"
           style={{ background: "var(--ink)", color: "var(--cream)" }}
         >
@@ -424,13 +498,16 @@ export default function CustomizePanel({
       </div>
 
       {/* ---------- Live URL strip ---------- */}
-      <div className="flex items-center justify-center gap-2 px-4 py-2.5 text-[13px] text-[var(--ink)]/70 bg-[var(--blue-light)]/40">
+      <div
+        className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-4 py-2.5 text-center text-[13px] text-[var(--ink)]/70 bg-[var(--blue-light)]/40"
+        inert={previewModal}
+      >
         <Lock size={13} weight="regular" className="opacity-55" />
         {edit ? (
           <>
             {/* The guest link never changes on edit, even if the names do, so
                 links the host already sent keep working. */}
-            <span>Editing your live invite. Guests see changes once you save.</span>
+            <span>Editing your live invitation. Guests see your changes as soon as you save. Your link stays the same.</span>
             <strong className="hidden font-semibold text-[var(--ink)] sm:inline">
               {edit.guestUrl.replace(/^https?:\/\//, "")}
             </strong>
@@ -469,6 +546,12 @@ export default function CustomizePanel({
             there's only ever one live preview instance to keep in sync. */}
         <div
           ref={stageRef}
+          role={previewModal ? "dialog" : undefined}
+          aria-modal={previewModal ? true : undefined}
+          aria-labelledby={previewModal ? "preview-sheet-title" : undefined}
+          // Closed on a phone it's only moved off screen: keep it out of
+          // the tab order and away from screen readers until opened.
+          inert={phoneLayout && !previewSheetOpen}
           className={`order-preview-sheet fixed inset-x-0 bottom-0 z-50 flex h-[85vh] flex-col rounded-t-3xl bg-white shadow-[0_-20px_60px_rgba(0,0,0,0.25)] transition-transform duration-300 ease-out ${
             previewSheetOpen ? "is-open" : ""
           } md:relative md:z-auto md:flex md:h-auto md:min-h-0 md:flex-row md:items-start md:justify-center md:rounded-none md:bg-[rgba(31,36,48,0.05)] md:p-8 md:pt-16 md:shadow-none md:transition-none`}
@@ -476,11 +559,13 @@ export default function CustomizePanel({
           {/* Mobile-only sheet header (close button) — desktop shows the
               "Updating live" badge as a floating pill instead, below. */}
           <div className="flex items-center justify-between px-5 py-4 md:hidden">
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold">
+            <span id="preview-sheet-title" className="flex items-center gap-1.5 text-[13px] font-semibold">
+              <span className="sr-only">Preview of your invitation, </span>
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--yellow-dark)]" />
               Updating live
             </span>
             <button
+              ref={closePreviewRef}
               type="button"
               onClick={() => setPreviewSheetOpen(false)}
               aria-label="Close preview"
@@ -528,10 +613,19 @@ export default function CustomizePanel({
 
         {/* method="post": if a submission ever got past the hydration guard,
             a plain browser submit must not put the form's details in the URL. */}
-        <form id={FORM_ID} method="post" onSubmit={handleSubmit} className="p-7 pb-28 md:min-h-0 md:overflow-y-auto md:pb-7">
-          <h2 className="display text-lg font-bold">{edit ? "Edit your invite" : "Customize your invite"}</h2>
+        <form
+          id={FORM_ID}
+          method="post"
+          onSubmit={handleSubmit}
+          inert={previewModal}
+          className="p-7 pb-28 md:min-h-0 md:overflow-y-auto md:pb-7"
+        >
+          <h2 className="display text-lg font-bold">{edit ? "Edit your invitation" : "Customize your invite"}</h2>
+          {/* On a phone the preview is behind the Preview button; from md up
+              it's docked beside the form. */}
           <p className="mb-6 mt-1 text-[13px] text-[var(--ink)]/55">
-            Everything updates on the left as you type.
+            <span className="md:hidden">Tap Preview to see your changes.</span>
+            <span className="hidden md:inline">Your changes show in the preview as you type.</span>
           </p>
 
           {(clientError || (formState?.error && !isPending)) && (
@@ -553,6 +647,7 @@ export default function CustomizePanel({
             onValueChange={handleValueChange}
             photoPreviews={photoPreviews}
             onPhotoChange={handlePhotoChange}
+            edit={edit !== undefined}
           />
         </form>
       </div>
@@ -564,11 +659,14 @@ export default function CustomizePanel({
           both taller and higher z-index. */}
       <div
         className="fixed inset-x-0 bottom-0 z-30 flex gap-2 bg-white p-3 md:hidden"
+        inert={previewModal}
         style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
       >
         <button
+          ref={previewButtonRef}
           type="button"
           onClick={() => setPreviewSheetOpen(true)}
+          aria-haspopup="dialog"
           className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-black/5 py-3 text-sm font-semibold transition active:scale-[0.97]"
         >
           <Eye size={16} weight="regular" />
@@ -577,13 +675,57 @@ export default function CustomizePanel({
         <button
           type="submit"
           form={FORM_ID}
-          disabled={isPending || !hydrated}
+          disabled={isPending || !hydrated || saveUnchanged}
           className="flex-[1.4] rounded-full py-3 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-60"
           style={{ background: "var(--ink)", color: "var(--cream)" }}
         >
           {edit ? (isPending ? "Saving…" : "Save changes") : isPending ? "Creating…" : "Continue to payment"}
         </button>
       </div>
+
+      {/* Edit mode: asked before leaving with unsaved changes, from the Back
+          link or the back gesture (see leaveVia). Esc or a click on the
+          backdrop is "Keep editing". */}
+      {edit && (
+        <dialog
+          ref={leaveDialogRef}
+          onClose={() => setLeaveVia(null)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLeaveVia(null);
+          }}
+          aria-labelledby="leave-dialog-title"
+          aria-describedby="leave-dialog-text"
+          className="m-auto w-[min(92vw,380px)] rounded-[24px] bg-white p-0 text-[var(--ink)] shadow-[0_30px_70px_rgba(31,36,48,0.25)] backdrop:bg-black/40"
+          style={{ fontFamily: "Inter, sans-serif" }}
+        >
+          <div className="p-7">
+            <h2 id="leave-dialog-title" className="display text-[20px] font-bold">
+              Leave without saving?
+            </h2>
+            <p id="leave-dialog-text" className="mt-1.5 text-[13.5px] leading-relaxed opacity-65">
+              Your changes won&apos;t be saved.
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={leaveWithoutSaving}
+                className="rounded-full border border-black/15 px-5 py-2.5 text-sm font-semibold transition hover:border-black/30 active:scale-[0.97]"
+              >
+                Leave
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setLeaveVia(null)}
+                className="rounded-full px-5 py-2.5 text-sm font-semibold transition hover:opacity-90 active:scale-[0.97]"
+                style={{ background: "var(--ink)", color: "var(--cream)" }}
+              >
+                Keep editing
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
 
       {/* Outside the form on purpose: the dialog has forms of its own. */}
       {!edit && (

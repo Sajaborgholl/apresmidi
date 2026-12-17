@@ -3,6 +3,7 @@ import { Image as ImageIcon } from "@phosphor-icons/react";
 import type { TemplateFieldManifest } from "@/lib/templates/registry";
 import { ALLOWED_PHOTO_TYPES, MAX_PHOTO_SIZE_MB } from "@/lib/types";
 import { MAX_LENGTH } from "@/lib/validation";
+import { formatDay, wallClockDate } from "@/lib/calendar";
 
 const MAX_PHOTO_SIZE_BYTES = MAX_PHOTO_SIZE_MB * 1024 * 1024;
 
@@ -41,9 +42,26 @@ export const EMPTY_VALUES: CustomizeValues = {
 // `w-full` and `w-24` in its class list, an ordering-dependent conflict
 // that isn't guaranteed to resolve to the narrower one.
 const inputFieldClass =
-  "rounded-xl border-[1.5px] border-black/15 bg-[var(--cream)] px-3.5 py-2.5 text-[14.5px] text-[var(--ink)] outline-none transition focus:border-[var(--blue-dark)] focus:bg-white";
-const inputClass = `w-full ${inputFieldClass}`;
+  "rounded-xl border-[1.5px] border-black/15 px-3.5 py-2.5 text-[14.5px] text-[var(--ink)] outline-none transition focus:border-[var(--blue-dark)] focus:bg-white";
 const labelClass = "mb-1.5 block text-[12.5px] font-semibold text-[var(--ink)]/65";
+const hintClass = "mt-1 text-[11px] text-[var(--ink)]/45";
+// For the groups (several inputs under one heading): a fieldset and legend
+// instead of a label, with the browser's own fieldset look taken off.
+const fieldsetClass = "m-0 min-w-0 border-0 p-0";
+
+// Every field's id, so each visible label is tied to its input and a screen
+// reader reads the label, not the placeholder.
+const fieldId = (name: string) => `customize-${name}`;
+
+// "Saturday 22 May 2027 at 6:00 PM": the date field shows it month first
+// ("05/22/2027 06:00 PM"), which reads wrong outside the US. Written out the
+// way the dashboard writes it, from the typed numbers (no timezone shift).
+function dateInWords(value: string): string | null {
+  const d = wallClockDate(value);
+  if (!d) return null;
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${formatDay(d, { weekday: true, year: true, utc: false })} at ${time}`;
+}
 
 // Renders only the inputs a given template's field manifest (step 1) says
 // it actually uses — e.g. Bachelorette shows no photo pickers at all, while
@@ -57,6 +75,7 @@ export default function CustomizeForm({
   onValueChange,
   photoPreviews,
   onPhotoChange,
+  edit = false,
 }: {
   fields: TemplateFieldManifest;
   category: string;
@@ -64,7 +83,12 @@ export default function CustomizeForm({
   onValueChange: (name: keyof CustomizeValues, value: string) => void;
   photoPreviews: (string | undefined)[];
   onPhotoChange: (index: number, file: File | null) => void;
+  // Editing a live invitation from the dashboard: white fields, like the
+  // dashboard's own forms, and the date written out under its field.
+  edit?: boolean;
 }) {
+  const inputClass = `w-full ${inputFieldClass} ${edit ? "bg-white" : "bg-[var(--cream)]"}`;
+  const eventDateWords = edit ? dateInWords(values.event_date) : null;
   // Birthdays and bachelorettes are celebrating one person, unlike a
   // wedding's two hosts — so the field asks for (and previews) a single
   // name instead of a "Name & Name" pair.
@@ -114,8 +138,11 @@ export default function CustomizeForm({
     <div className="flex flex-col gap-5">
       {fields.host_names && (
         <div>
-          <label className={labelClass}>{isSingleHost ? "Host name *" : "Host names *"}</label>
+          <label htmlFor={fieldId("host_names")} className={labelClass}>
+            {isSingleHost ? "Host name *" : "Host names *"}
+          </label>
           <input
+            id={fieldId("host_names")}
             name="host_names"
             maxLength={MAX_LENGTH.hostNames}
             required
@@ -129,22 +156,34 @@ export default function CustomizeForm({
 
       {fields.event_date && (
         <div>
-          <label className={labelClass}>Event date &amp; time *</label>
+          <label htmlFor={fieldId("event_date")} className={labelClass}>
+            Event date &amp; time *
+          </label>
           <input
+            id={fieldId("event_date")}
             name="event_date"
             type="datetime-local"
             required
             value={values.event_date}
             onChange={(e) => onValueChange("event_date", e.target.value)}
+            aria-describedby={eventDateWords ? `${fieldId("event_date")}-words` : undefined}
             className={inputClass}
           />
+          {eventDateWords && (
+            <p id={`${fieldId("event_date")}-words`} className="mt-1 text-[12px] font-medium text-[var(--ink)]/60">
+              {eventDateWords}
+            </p>
+          )}
         </div>
       )}
 
       {fields.venue_name && (
         <div>
-          <label className={labelClass}>Venue name</label>
+          <label htmlFor={fieldId("venue_name")} className={labelClass}>
+            Venue name
+          </label>
           <input
+            id={fieldId("venue_name")}
             name="venue_name"
             maxLength={MAX_LENGTH.venueName}
             placeholder="The Grand Hall"
@@ -157,8 +196,11 @@ export default function CustomizeForm({
 
       {fields.venue_map_url && (
         <div>
-          <label className={labelClass}>Venue map link</label>
+          <label htmlFor={fieldId("venue_map_url")} className={labelClass}>
+            Venue map link
+          </label>
           <input
+            id={fieldId("venue_map_url")}
             name="venue_map_url"
             maxLength={MAX_LENGTH.venueMapUrl}
             // Text, not type="url": the browser would reject a pasted
@@ -169,11 +211,14 @@ export default function CustomizeForm({
             autoCapitalize="off"
             spellCheck={false}
             placeholder="https://maps.google.com/..."
+            aria-describedby={`${fieldId("venue_map_url")}-hint`}
             value={values.venue_map_url}
             onChange={(e) => onValueChange("venue_map_url", e.target.value)}
             className={inputClass}
           />
-          <p className="mt-1 text-[11px] text-[var(--ink)]/45">A Google Maps, Apple Maps or Waze link.</p>
+          <p id={`${fieldId("venue_map_url")}-hint`} className={hintClass}>
+            A Google Maps, Apple Maps or Waze link.
+          </p>
         </div>
       )}
 
@@ -181,42 +226,55 @@ export default function CustomizeForm({
           leave that spot out of the invitation. */}
       {fields.dress_code && (
         <div>
-          <label className={labelClass}>Dress code</label>
+          <label htmlFor={fieldId("dress_code")} className={labelClass}>
+            Dress code
+          </label>
           <input
+            id={fieldId("dress_code")}
             name="dress_code"
             maxLength={MAX_LENGTH.dressCode}
             placeholder="e.g. Cocktail attire"
+            aria-describedby={`${fieldId("dress_code")}-hint`}
             value={values.dress_code}
             onChange={(e) => onValueChange("dress_code", e.target.value)}
             className={inputClass}
           />
-          <p className="mt-1 text-[11px] text-[var(--ink)]/45">Optional. Leave it empty to hide it.</p>
+          <p id={`${fieldId("dress_code")}-hint`} className={hintClass}>
+            Optional. Leave it empty to hide it.
+          </p>
         </div>
       )}
 
       {fields.guest_message && (
         <div>
-          <label className={labelClass}>A note for your guests</label>
+          <label htmlFor={fieldId("guest_message")} className={labelClass}>
+            A note for your guests
+          </label>
           <textarea
+            id={fieldId("guest_message")}
             name="guest_message"
             maxLength={MAX_LENGTH.guestMessage}
             rows={3}
             placeholder="A few words for the people you're inviting"
+            aria-describedby={`${fieldId("guest_message")}-hint`}
             value={values.guest_message}
             onChange={(e) => onValueChange("guest_message", e.target.value)}
             className={`${inputClass} resize-y`}
           />
-          <p className="mt-1 text-[11px] text-[var(--ink)]/45">Optional. Leave it empty to hide it.</p>
+          <p id={`${fieldId("guest_message")}-hint`} className={hintClass}>
+            Optional. Leave it empty to hide it.
+          </p>
         </div>
       )}
 
       {(fields.highlights ?? 0) > 0 && (
-        <div>
-          <label className={labelClass}>What to expect</label>
+        <fieldset className={fieldsetClass} aria-describedby={`${fieldId("highlights")}-hint`}>
+          <legend className={labelClass}>What to expect</legend>
           <div className="flex flex-col gap-2">
             {(["highlight_1", "highlight_2", "highlight_3"] as const).slice(0, fields.highlights).map((key, i) => (
               <input
                 key={key}
+                id={fieldId(key)}
                 name={key}
                 maxLength={MAX_LENGTH.highlight}
                 placeholder={["e.g. Dinner and drinks", "e.g. Games and prizes", "e.g. Dancing all night"][i]}
@@ -227,14 +285,16 @@ export default function CustomizeForm({
               />
             ))}
           </div>
-          <p className="mt-1 text-[11px] text-[var(--ink)]/45">Optional. Shown under your photos; empty lines are hidden.</p>
-        </div>
+          <p id={`${fieldId("highlights")}-hint`} className={hintClass}>
+            Optional. Shown under your photos; empty lines are hidden.
+          </p>
+        </fieldset>
       )}
 
       {fields.photoCount > 0 && (
-        <div>
-          <label className={labelClass}>Photos *</label>
-          <p className="mb-2 -mt-1 text-[11px] text-[var(--ink)]/45">
+        <fieldset className={fieldsetClass} aria-describedby={`${fieldId("photos")}-hint`}>
+          <legend className={labelClass}>Photos *</legend>
+          <p id={`${fieldId("photos")}-hint`} className="mb-2 -mt-1 text-[11px] text-[var(--ink)]/45">
             {fields.photoCount === 1 ? "A photo is needed" : `All ${fields.photoCount} photos are needed`}. JPG, PNG or
             WebP, max {MAX_PHOTO_SIZE_MB}MB per photo.
           </p>
@@ -275,7 +335,7 @@ export default function CustomizeForm({
               );
             })}
           </div>
-        </div>
+        </fieldset>
       )}
     </div>
   );

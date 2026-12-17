@@ -137,24 +137,15 @@ export async function getSendingState(inviteId: string): Promise<SendingState> {
   };
 }
 
-// Replies with no guest attached: from guests the host has since removed, or
-// sent through the general link before guest lists existed. Kept so hosts
-// don't lose them.
-export const getEarlierRsvps = cache(async (inviteId: string): Promise<DashboardRsvp[]> => {
-  const { data } = await getSupabaseAdmin()
-    .from("rsvps")
-    .select("id, guest_name, attending, guest_count, message, created_at")
-    .eq("invite_id", inviteId)
-    .is("guest_id", null)
-    .order("created_at", { ascending: false });
-  return data ?? [];
-});
-
+// Every reply on the list. Replies with no guest attached (from guests removed
+// before removing also deleted the reply, or from the general link before
+// guest lists existed) stay in the database but are no longer shown.
 export const getDashboardRsvps = cache(async (inviteId: string): Promise<DashboardRsvp[]> => {
   const { data } = await getSupabaseAdmin()
     .from("rsvps")
-    .select("id, guest_name, attending, guest_count, message, created_at, recorded_by_host")
+    .select("id, guest_name, attending, guest_count, message, created_at, updated_at, recorded_by_host")
     .eq("invite_id", inviteId)
+    .not("guest_id", "is", null)
     .order("created_at", { ascending: false });
   return (data ?? []).map((r) => ({ ...r, recorded_by_host: Boolean(r.recorded_by_host) }));
 });

@@ -57,17 +57,17 @@ function Mock({ mode }: { mode: InviteMode }) {
       {mode === "personal" ? (
         <div className="text-center">
           <p className="display text-[17px] font-bold">Dear Rami,</p>
-          <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink)]/55">2 seats are reserved for you</p>
+          <p className="mt-1 text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--ink)]/55">2 seats are reserved for you</p>
           <div className="mx-auto mt-3 flex max-w-[180px] gap-1.5">
-            <span className="flex-1 rounded-full bg-[var(--ink)] py-1 text-[10.5px] font-semibold text-[var(--cream)]">Coming</span>
-            <span className="flex-1 rounded-full border border-black/15 bg-white py-1 text-[10.5px] font-semibold">Can&apos;t come</span>
+            <span className="flex-1 rounded-full bg-[var(--ink)] py-1 text-[12px] font-semibold text-[var(--cream)]">Coming</span>
+            <span className="flex-1 rounded-full border border-black/15 bg-white py-1 text-[12px] font-semibold">Can&apos;t come</span>
           </div>
         </div>
       ) : (
         <div className="mx-auto max-w-[200px]">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--ink)]/55">Your name</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--ink)]/55">Your name</p>
           <div className="mt-1 rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-[12px] text-[var(--ink)]/45">Maya Khoury</div>
-          <p className="mt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--ink)]/55">How many of you?</p>
+          <p className="mt-2.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--ink)]/55">How many of you?</p>
           <div className="mt-1 flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full border border-black/15 bg-white">
               <Minus size={10} weight="bold" />
@@ -183,7 +183,9 @@ export function InviteModeBar({
   mode: InviteMode;
   // "Replies close Friday, March 5 · Change" (or "No reply deadline · Set
   // one"), linking to the Invitation tab's deadline card.
-  deadline: { text: string; cta: string; href: string; closed?: boolean };
+  // null: no deadline row (replies have closed, which the page says once
+  // already, or the event has passed).
+  deadline: { text: string; cta: string; href: string; closed?: boolean } | null;
   // Guests added by the host, and replies that came through the shared link:
   // what switching keeps (and the confirmation says so).
   personalGuests: number;
@@ -201,7 +203,7 @@ export function InviteModeBar({
           "Guests write their name and how many are coming.",
           "We can't tell who got the link, so there are no reminders.",
           personalGuests > 0 &&
-            `Your ${personalGuests} guest${personalGuests === 1 ? " keeps their" : "s keep their"} personal link, and any replies stay in your list.`,
+            `${personalGuests === 1 ? "The 1 guest you added keeps their" : `The ${personalGuests} guests you added keep their`} personal link. Everyone stays in your list.`,
         ]
       : [
           "You'll add each guest and send them their own invitation.",
@@ -220,16 +222,18 @@ export function InviteModeBar({
             Inviting: <strong className="font-semibold text-[var(--ink)]">{MODE_LABEL[mode]}</strong>
           </p>
           <Button size="sm" variant="ghost" onClick={() => setConfirming(true)} icon={<ArrowsClockwise size={14} />} className="-mr-2">
-            Change how
+            Change
           </Button>
         </div>
-        <div className="flex items-center gap-3 border-t border-[var(--line)] pt-2">
-          <CalendarBlank size={20} className="shrink-0 text-[var(--ink)]/60" />
-          <p className={`min-w-0 flex-1 text-[14px] leading-snug ${deadline.closed ? "font-semibold text-[var(--danger)]" : "text-[var(--ink)]/70"}`}>{deadline.text}</p>
-          <Button size="sm" variant="ghost" href={deadline.href} className="-mr-2">
-            {deadline.cta}
-          </Button>
-        </div>
+        {deadline && (
+          <div className="flex items-center gap-3 border-t border-[var(--line)] pt-2">
+            <CalendarBlank size={20} className={`shrink-0 ${deadline.closed ? "text-[var(--waiting)]" : "text-[var(--ink)]/60"}`} />
+            <p className={`min-w-0 flex-1 text-[14px] leading-snug ${deadline.closed ? "font-semibold text-[var(--ink)]" : "text-[var(--ink)]/70"}`}>{deadline.text}</p>
+            <Button size="sm" variant="ghost" href={deadline.href} className="-mr-2">
+              {deadline.cta}
+            </Button>
+          </div>
+        )}
       </div>
 
       {confirming && (
@@ -242,7 +246,7 @@ export function InviteModeBar({
             <>
               <Button onClick={() => setConfirming(false)}>Cancel</Button>
               <Button variant="primary" disabled={pending} onClick={() => save(next, () => setConfirming(false))}>
-                {pending ? "Switching…" : "Switch"}
+                {pending ? "Switching…" : next === "shared" ? "Switch to one shared link" : "Switch to personal invitations"}
               </Button>
             </>
           }

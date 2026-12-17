@@ -112,14 +112,19 @@ export default function SendSheet({
   const [bodyText, buttonLine] = via === "self" ? [preview, undefined] : preview.split(/\n\n(?=\[)/);
   const buttonLabel = buttonLine?.match(/^\[(.+?)\]/)?.[1];
 
-  function go() {
+  // Stays open (showing "Sending…") until the result is known: closes once
+  // something is on its way, or when the consent step takes over; on an
+  // error the toast shows here and the host's choices are still set.
+  async function go() {
     if (via === "self") {
       onGuided(pool, chosen.mode === "reminder" ? "reminder" : "invite");
       return;
     }
-    if (chosen.mode === "reminder") sender.remind(undefined, false, remindable.length);
-    else sender.send(chosen.mode === "selected" ? selectedIds : notSent.map((g) => g.id));
-    onClose();
+    const outcome =
+      chosen.mode === "reminder"
+        ? await sender.remind(undefined, false, remindable.length)
+        : await sender.send(chosen.mode === "selected" ? selectedIds : notSent.map((g) => g.id));
+    if (outcome !== "nothing") onClose();
   }
 
   const noun = chosen.mode === "reminder" ? "reminder" : "invitation";
@@ -142,7 +147,9 @@ export default function SendSheet({
             disabled={chosen.count === 0 || sender.pending || Boolean(ctx.closedReason)}
             onClick={go}
           >
-            {chosen.count === 0
+            {sender.pending
+              ? "Sending…"
+              : chosen.count === 0
               ? "Nobody to send to"
               : via === "self"
                 ? `Send ${chosen.count} from my WhatsApp`
@@ -152,8 +159,13 @@ export default function SendSheet({
       }
     >
       {ctx.closedReason && (
-        <p role="alert" className="mb-4 rounded-2xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
-          {ctx.closedReason} Nothing more can be sent.
+        <p role="status" className="mb-4 rounded-2xl bg-[var(--waiting-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--ink)]">
+          {ctx.closedReason}
+        </p>
+      )}
+      {!ctx.closedReason && !ctx.event.eventDate && (
+        <p role="status" className="mb-4 rounded-2xl bg-[var(--waiting-soft)] px-3.5 py-2.5 text-[13px] text-[var(--ink)]">
+          Your invitation has no date yet, so guests will read &ldquo;soon&rdquo;. Add the date with Edit invitation first.
         </p>
       )}
       <fieldset>
@@ -165,11 +177,18 @@ export default function SendSheet({
             return (
               <label
                 key={o.mode}
-                className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition ${
+                className={`flex items-start gap-3 rounded-2xl border p-3.5 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--blue-dark)] ${
                   active ? "border-[var(--ink)] bg-[var(--cream)]" : "border-[var(--line)] hover:border-black/20"
-                } ${o.count === 0 ? "opacity-55" : ""}`}
+                } ${o.count === 0 && !active ? "cursor-not-allowed opacity-55" : "cursor-pointer"}`}
               >
-                <input type="radio" name="send-mode" className="sr-only" checked={active} onChange={() => setMode(o.mode)} />
+                <input
+                  type="radio"
+                  name="send-mode"
+                  className="sr-only"
+                  checked={active}
+                  disabled={o.count === 0 && !active}
+                  onChange={() => setMode(o.mode)}
+                />
                 <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${active ? "bg-[var(--ink)] text-[var(--cream)]" : "bg-black/[0.05] text-[var(--ink)]/60"}`}>
                   <Icon size={16} />
                 </span>
@@ -208,7 +227,7 @@ export default function SendSheet({
               {
                 value: "app",
                 title: "Après-midi's WhatsApp",
-                detail: "Automatic. Goes out in the background, with delivered and read ticks.",
+                detail: "Automatic. Guests get it from Après-midi's WhatsApp account, in your names, with delivered and read ticks.",
                 icon: <PaperPlaneTilt size={16} />,
               },
               {
@@ -223,14 +242,14 @@ export default function SendSheet({
             return (
               <label
                 key={o.value}
-                className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition ${
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--blue-dark)] ${
                   active ? "border-[var(--ink)] bg-[var(--cream)]" : "border-[var(--line)] hover:border-black/20"
                 }`}
               >
                 <input type="radio" name="send-via" className="sr-only" checked={active} onChange={() => setVia(o.value)} />
                 <span
                   className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                    active ? (o.value === "self" ? "bg-[var(--whatsapp)] text-white" : "bg-[var(--ink)] text-[var(--cream)]") : "bg-black/[0.05] text-[var(--ink)]/60"
+                    active ? (o.value === "self" ? "bg-[var(--whatsapp)] text-[var(--ink)]" : "bg-[var(--ink)] text-[var(--cream)]") : "bg-black/[0.05] text-[var(--ink)]/60"
                   }`}
                 >
                   {o.icon}
@@ -258,7 +277,9 @@ export default function SendSheet({
               via === "self" ? "ml-auto rounded-tr-md bg-[#DCF8C6]" : "rounded-tl-md bg-white"
             }`}
           >
-            <p className="whitespace-pre-wrap text-[14px] leading-relaxed">{bodyText}</p>
+            <p dir="auto" className="whitespace-pre-wrap break-words text-[14px] leading-relaxed">
+              {bodyText}
+            </p>
             {buttonLabel && (
               <p className="mt-3 border-t border-black/[0.07] pt-2.5 text-center text-[14px] font-semibold text-[#027EB5]">{buttonLabel}</p>
             )}

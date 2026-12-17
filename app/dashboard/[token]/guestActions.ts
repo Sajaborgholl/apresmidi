@@ -1,5 +1,6 @@
 "use server";
 
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rateLimit";
@@ -68,7 +69,7 @@ async function cancelQueuedFor(inviteId: string, guestId: string): Promise<numbe
   return data?.length ?? 0;
 }
 
-const NOT_AVAILABLE = "Your guest list isn't available right now. Please reopen it from your dashboard link.";
+const NOT_AVAILABLE = "This dashboard link isn't working. Open it again from the message we sent you.";
 const TOO_FAST = "That's a lot of changes at once — please wait a minute and try again.";
 
 export async function addGuest(token: string, raw: Partial<GuestInput>): Promise<GuestActionResult> {
@@ -79,7 +80,7 @@ export async function addGuest(token: string, raw: Partial<GuestInput>): Promise
   const checked = checkGuest(raw ?? {});
   if ("error" in checked) return { error: checked.error };
   if ((await guestCount(inviteId)) >= MAX_GUESTS_PER_INVITE) {
-    return { error: `Your list already has the maximum of ${MAX_GUESTS_PER_INVITE} guests.` };
+    return { error: `Your list is full (${MAX_GUESTS_PER_INVITE} guests). Remove someone to add more.` };
   }
 
   const { error } = await getSupabaseAdmin()
@@ -103,7 +104,7 @@ export async function importGuests(token: string, rows: Partial<GuestInput>[]): 
   if (!(await allowed(token, "import"))) return { error: TOO_FAST };
   if (!Array.isArray(rows) || rows.length === 0) return { error: "There are no guests to add." };
   if (rows.length > MAX_GUESTS_PER_INVITE) {
-    return { error: `That's more than ${MAX_GUESTS_PER_INVITE} guests — split the file or remove some rows.` };
+    return { error: `Your list can have up to ${MAX_GUESTS_PER_INVITE} guests. Remove some rows from the file and try again.` };
   }
 
   const supabaseAdmin = getSupabaseAdmin();
@@ -167,10 +168,12 @@ export async function updateGuest(token: string, guestId: string, raw: Partial<G
     .select("id")
     .maybeSingle();
   if (error?.code === "23505") return { error: "Another guest already has this number." };
-  if (error || !guest) {
-    if (error) console.error("updateGuest: failed", error);
-    return { error: "Couldn't save this guest — please try again." };
+  if (error) {
+    console.error("updateGuest: failed", error);
+    return { error: "Couldn't save this guest. Please try again." };
   }
+  // Nothing matched: someone removed them meanwhile (another tab or device).
+  if (!guest) return { error: "This guest isn't on your list anymore." };
 
   const notes: string[] = [];
   // A new number: anything still queued would go to the old one. The
@@ -198,7 +201,7 @@ export async function updateGuest(token: string, guestId: string, raw: Partial<G
       .from("rsvps")
       .update({ guest_count: checked.guest.seats, updated_at: new Date().toISOString() })
       .eq("id", reply.id);
-    notes.push(`${checked.guest.name} had replied for ${reply.guest_count}; their reply is now ${checked.guest.seats} to match the seats.`);
+    notes.push(`${checked.guest.name} had replied for ${reply.guest_count} people; their reply is now ${checked.guest.seats}, to match their seats.`);
   }
 
   done(token);
@@ -284,10 +287,10 @@ export async function addRecordedReply(token: string, input: RecordedReply & { n
   if (!(await allowed(token))) return { error: TOO_FAST };
 
   const name = cleanGuestName(input?.name);
-  if (!name) return { error: "Please write their name." };
-  if (name.length > MAX_LENGTH.personName) return { error: `Please keep the name under ${MAX_LENGTH.personName} characters.` };
+  if (!name) return { error: "Add their name." };
+  if (name.length > MAX_LENGTH.personName) return { error: `Names can be up to ${MAX_LENGTH.personName} characters.` };
   if ((await guestCount(inviteId)) >= MAX_GUESTS_PER_INVITE) {
-    return { error: `Your list is full (${MAX_GUESTS_PER_INVITE} guests).` };
+    return { error: `Your list is full (${MAX_GUESTS_PER_INVITE} guests). Remove someone to add more.` };
   }
 
   const reply = cleanReply(input, MAX_SEATS_PER_GUEST);
@@ -313,46 +316,142 @@ export async function addRecordedReply(token: string, input: RecordedReply & { n
 // Removes several guests at once (the selection bar). Same as deleteGuest for
 // each: their queued messages are stopped first, their links stop working,
 // and any replies stay under "Earlier replies".
-export async function deleteGuests(token: string, guestIds: string[]): Promise<{ error: string } | { ok: true; removed: number }> {
+// Removing a guest deletes them with their reply (the reply belongs to their
+// personal link, which stops working), stops their WhatsApp messages still
+// waiting, and returns `restore`: a signed copy of what was deleted, so the
+// toast's Undo can put it all back for a few minutes.
+export type RemoveResult = { error: string } | { ok: true; removed: number; replies: number; restore: string };
+
+const RESTORE_TTL_MS = 5 * 60 * 1000;
+type RemovedSnapshot = {
+  inviteId: string;
+  at: number;
+  guests: Record<string, unknown>[];
+  rsvps: Record<string, unknown>[];
+  messages: { id: string; guest: string }[];
+};
+
+function restoreKey(): Buffer {
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!secret) throw new Error("SUPABASE_SECRET_KEY is not set");
+  return createHmac("sha256", secret).update("guest-restore-v1").digest();
+}
+function signSnapshot(snap: RemovedSnapshot): string {
+  const body = Buffer.from(JSON.stringify(snap)).toString("base64url");
+  const sig = createHmac("sha256", restoreKey()).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+function readSnapshot(restore: unknown): RemovedSnapshot | null {
+  if (typeof restore !== "string") return null;
+  const [body, sig] = restore.split(".");
+  if (!body || !sig) return null;
+  const expected = createHmac("sha256", restoreKey()).update(body).digest();
+  const given = Buffer.from(sig, "base64url");
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  try {
+    return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as RemovedSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+async function removeGuests(token: string, guestIds: string[]): Promise<RemoveResult> {
   const inviteId = await liveInviteId(token);
   if (!inviteId) return { error: NOT_AVAILABLE };
   if (!(await allowed(token))) return { error: TOO_FAST };
   const ids = Array.isArray(guestIds) ? [...new Set(guestIds.map(String))].slice(0, MAX_GUESTS_PER_INVITE) : [];
   if (ids.length === 0) return { error: "Choose at least one guest." };
 
-  for (const id of ids) await cancelQueuedFor(inviteId, id);
-  const { data, error } = await getSupabaseAdmin()
-    .from("guests")
-    .delete()
-    .eq("invite_id", inviteId)
-    .in("id", ids)
-    .select("id");
+  const supabaseAdmin = getSupabaseAdmin();
+  const [guestsRead, rsvpsRead, messagesRead] = await Promise.all([
+    supabaseAdmin.from("guests").select("*").eq("invite_id", inviteId).in("id", ids),
+    supabaseAdmin.from("rsvps").select("*").eq("invite_id", inviteId).in("guest_id", ids),
+    supabaseAdmin.from("guest_messages").select("id, guest_id").eq("invite_id", inviteId).in("guest_id", ids),
+  ]);
+  if (guestsRead.error || rsvpsRead.error || messagesRead.error) {
+    console.error("removeGuests: read failed", guestsRead.error ?? rsvpsRead.error ?? messagesRead.error);
+    return { error: ids.length === 1 ? "Couldn't remove this guest. Please try again." : "Couldn't remove these guests. Please try again." };
+  }
+  const found = (guestsRead.data ?? []).map((g) => String(g.id));
+  if (found.length === 0) return { error: ids.length === 1 ? "This guest isn't on your list anymore." : "These guests aren't on your list anymore." };
+
+  for (const id of found) await cancelQueuedFor(inviteId, id);
+  // Replies first: the link to the guest would otherwise be cleared and the
+  // reply left behind with no one attached.
+  const { error: rsvpError } = await supabaseAdmin.from("rsvps").delete().eq("invite_id", inviteId).in("guest_id", found);
+  if (rsvpError) {
+    console.error("removeGuests: reply delete failed", rsvpError);
+    return { error: found.length === 1 ? "Couldn't remove this guest. Please try again." : "Couldn't remove these guests. Please try again." };
+  }
+  const { data, error } = await supabaseAdmin.from("guests").delete().eq("invite_id", inviteId).in("id", found).select("id");
   if (error) {
-    console.error("deleteGuests: failed", error);
-    return { error: "Couldn't remove these guests — please try again." };
+    console.error("removeGuests: guest delete failed", error);
+    // Put the replies back so nothing is lost on a half-done removal.
+    if (rsvpsRead.data?.length) await supabaseAdmin.from("rsvps").insert(rsvpsRead.data);
+    return { error: found.length === 1 ? "Couldn't remove this guest. Please try again." : "Couldn't remove these guests. Please try again." };
   }
   done(token);
-  return { ok: true, removed: data?.length ?? 0 };
+  revalidatePath(`/dashboard/${token}/messages`);
+  return {
+    ok: true,
+    removed: data?.length ?? 0,
+    replies: rsvpsRead.data?.length ?? 0,
+    restore: signSnapshot({
+      inviteId,
+      at: Date.now(),
+      guests: guestsRead.data ?? [],
+      rsvps: rsvpsRead.data ?? [],
+      messages: (messagesRead.data ?? []).map((m) => ({ id: String(m.id), guest: String(m.guest_id) })),
+    }),
+  };
 }
 
-// Removes the guest; their personal link stops working. Their reply (if any)
-// is kept under "Earlier replies" without a guest attached.
-export async function deleteGuest(token: string, guestId: string): Promise<GuestActionResult> {
+export async function deleteGuests(token: string, guestIds: string[]): Promise<RemoveResult> {
+  return removeGuests(token, guestIds);
+}
+
+export async function deleteGuest(token: string, guestId: string): Promise<RemoveResult> {
+  return removeGuests(token, [String(guestId)]);
+}
+
+// The toast's Undo: puts back exactly what removeGuests deleted (same guests,
+// same personal links, their replies and their WhatsApp history). Only
+// accepts a snapshot this server signed, for this invite, from the last few
+// minutes.
+export async function restoreGuests(token: string, restore: string): Promise<{ error: string } | { ok: true; restored: number }> {
   const inviteId = await liveInviteId(token);
   if (!inviteId) return { error: NOT_AVAILABLE };
-  if (!(await allowed(token))) return { error: TOO_FAST };
+  const snap = readSnapshot(restore);
+  if (!snap || snap.inviteId !== inviteId) return { error: "Couldn't undo this. Add the guests again from Add guests." };
+  if (Date.now() - snap.at > RESTORE_TTL_MS) return { error: "It's too late to undo. Add the guests again from Add guests." };
+  if ((await guestCount(inviteId)) + snap.guests.length > MAX_GUESTS_PER_INVITE) {
+    return { error: `Your list is full (${MAX_GUESTS_PER_INVITE} guests). Remove someone to bring them back.` };
+  }
 
-  // First, so a queued invitation never goes out with a link that no longer works.
-  await cancelQueuedFor(inviteId, String(guestId));
-  const { error } = await getSupabaseAdmin()
-    .from("guests")
-    .delete()
-    .eq("id", String(guestId))
-    .eq("invite_id", inviteId);
+  const supabaseAdmin = getSupabaseAdmin();
+  const guests = snap.guests.map((g) => ({ ...g, id: String(g.id), invite_id: inviteId }));
+  const { error } = await supabaseAdmin.from("guests").insert(guests);
   if (error) {
-    console.error("deleteGuest: failed", error);
-    return { error: "Couldn't remove this guest — please try again." };
+    console.error("restoreGuests: guest insert failed", error);
+    return {
+      error:
+        error.code === "23505"
+          ? "Couldn't undo: someone with the same number is on your list now."
+          : "Couldn't undo this. Please try again.",
+    };
+  }
+  if (snap.rsvps.length) {
+    const { error: rsvpError } = await supabaseAdmin.from("rsvps").insert(snap.rsvps.map((r) => ({ ...r, invite_id: inviteId })));
+    if (rsvpError) console.error("restoreGuests: reply insert failed", rsvpError);
+  }
+  // Messages lost their guest when the guest was deleted; link them back.
+  const restored = new Set(guests.map((g) => String(g.id)));
+  for (const gid of restored) {
+    const ids = snap.messages.filter((m) => m.guest === gid).map((m) => m.id);
+    if (ids.length === 0) continue;
+    await supabaseAdmin.from("guest_messages").update({ guest_id: gid }).eq("invite_id", inviteId).in("id", ids).is("guest_id", null);
   }
   done(token);
-  return { ok: true };
+  revalidatePath(`/dashboard/${token}/messages`);
+  return { ok: true, restored: guests.length };
 }

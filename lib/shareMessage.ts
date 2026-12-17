@@ -63,6 +63,15 @@ export function shareReminder(e: EventInfo & { replyBy: string | null }, guest: 
   return `Hi ${greetingName(guest.name)}! Just a reminder to reply to ${e.hostNames}'s invitation${by}. It only takes a moment: ${link}`;
 }
 
+// The words for a group chat or a post: "You're invited to Jad & Mariana's
+// wedding on 17 August 2027! Open the invitation and reply here: {link}".
+// `canReply`: the shared reply link (or false for the view-only link).
+export function groupShareText(e: EventInfo, link: string, canReply: boolean): string {
+  return `You're invited to ${e.hostNames}'s ${eventNoun(e.category)} ${dateText(e.eventDate)}! ${
+    canReply ? "Open the invitation and reply here" : "See the invitation"
+  }: ${link}`;
+}
+
 // WhatsApp's "open a chat with this message" address. `digits` is the
 // guest's number as stored (country code, digits only).
 export function whatsappChatUrl(digits: string, text: string): string {

@@ -57,7 +57,7 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
           Back to the homepage
         </Link>
 
-        {error.digest && <p className="mt-6 text-[11px] opacity-40">Reference: {error.digest}</p>}
+        {error.digest && <p className="mt-6 text-[12px] opacity-55">Reference: {error.digest}</p>}
       </div>
     </main>
   );

@@ -60,7 +60,12 @@ export function useMarkSent(token: string, say: Say) {
   return async function mark(g: DashboardGuest) {
     if (!notYetInvited(g)) return;
     const first = greetingName(g.name);
-    const r = await markSelfSent(token, [g.id]);
+    let r: Awaited<ReturnType<typeof markSelfSent>>;
+    try {
+      r = await markSelfSent(token, [g.id]);
+    } catch {
+      return say("No connection. Nothing was changed. Try again.", true);
+    }
     if ("error" in r) return say(r.error, true);
     router.refresh();
     say(`${first} is marked as sent by you.`, {
@@ -77,7 +82,9 @@ export function useMarkSent(token: string, say: Say) {
 }
 
 // One way to send, as a large tappable row. An `href` makes it a link
-// (WhatsApp opens in a new tab or the app); `disabled` explains why not.
+// (WhatsApp opens in a new tab or the app). `disabled`: true greys it out
+// (the reason is said once, at the top of the panel); a string also says
+// why, in place of the detail.
 function Way({
   icon,
   title,
@@ -92,26 +99,28 @@ function Way({
   detail: string;
   onClick?: () => void;
   href?: string;
-  disabled?: string | null;
+  disabled?: string | boolean | null;
   tone?: "whatsapp" | "ink";
 }) {
   const body = (
     <>
       <span
         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-          tone === "whatsapp" ? "bg-[var(--whatsapp)] text-white" : tone === "ink" ? "bg-[var(--ink)] text-[var(--cream)]" : "bg-black/[0.05] text-[var(--ink)]/70"
+          tone === "whatsapp" ? "bg-[var(--whatsapp)] text-[var(--ink)]" : tone === "ink" ? "bg-[var(--ink)] text-[var(--cream)]" : "bg-black/[0.05] text-[var(--ink)]/70"
         }`}
       >
         {icon}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] font-semibold">{title}</span>
-        <span className={`mt-0.5 block text-[13px] leading-snug ${disabled ? "text-[var(--danger)]" : "text-[var(--ink)]/65"}`}>{disabled || detail}</span>
+        <span className={`mt-0.5 block text-[13px] leading-snug ${typeof disabled === "string" ? "text-[var(--ink)]/80" : "text-[var(--ink)]/65"}`}>
+          {typeof disabled === "string" ? disabled : detail}
+        </span>
       </span>
     </>
   );
-  const cls = `flex w-full items-center gap-3.5 rounded-2xl border border-[var(--line)] bg-white p-3.5 text-left transition ${
-    disabled ? "cursor-not-allowed opacity-60" : "hover:border-black/25 active:scale-[0.99]"
+  const cls = `flex w-full items-center gap-3.5 rounded-2xl border border-[var(--line)] bg-white p-3.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)] ${
+    disabled ? "cursor-not-allowed opacity-55" : "hover:border-black/25 active:scale-[0.99]"
   }`;
   if (href && !disabled) {
     return (
@@ -212,7 +221,11 @@ export default function GuestShareSheet({
   }).preview.split(/\n\n(?=\[)/)[0];
   const alreadyHasIt = state === "sent_app" || state === "sent_self";
   const noNumber = g.phone ? null : "No WhatsApp number. Add one with Edit guest.";
-  const closed = ctx.closedReason;
+  // Sending has closed: said once in a banner at the top; the ways to send
+  // are greyed out (copying the message still works).
+  const closed = Boolean(ctx.closedReason);
+  // While something is being sent or saved, nothing else can be pressed.
+  const busy = sender.pending;
 
   async function shareVia(text: string, isInvite: boolean) {
     try {
@@ -228,7 +241,7 @@ export default function GuestShareSheet({
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      return say("Couldn't copy: your browser blocked it.", true);
+      return say("Couldn't copy. Press and hold the message below to copy it.", true);
     }
     if (isInvite && notYetInvited(g)) {
       say(`${first}'s invitation was copied. Paste it anywhere.`, { action: { label: "Mark as sent", onClick: () => void markSent(g) } });
@@ -259,7 +272,7 @@ export default function GuestShareSheet({
       icon={<PaperPlaneTilt size={18} />}
       title={alreadyHasIt ? "Send again from Après-midi" : "Send from Après-midi"}
       detail="Sends our standard WhatsApp message for you, with delivered and read ticks."
-      disabled={closed ?? noNumber ?? (state === "sending" ? "It's on its way." : null)}
+      disabled={closed || busy || (noNumber ?? (state === "sending" ? "It's on its way." : null))}
       onClick={async () => {
         if (alreadyHasIt) {
           const ok = await confirm({
@@ -269,7 +282,7 @@ export default function GuestShareSheet({
           });
           if (!ok) return;
         }
-        sender.send([g.id]);
+        void sender.send([g.id]);
       }}
     />
   );
@@ -279,12 +292,12 @@ export default function GuestShareSheet({
         type="button"
         onClick={() => setShowTemplate((v) => !v)}
         aria-expanded={showTemplate}
-        className="text-[12px] font-semibold text-[var(--ink)]/75 underline underline-offset-2"
+        className="relative text-[12px] font-semibold text-[var(--ink)]/75 underline underline-offset-2 before:absolute before:-inset-y-3 before:inset-x-0 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-dark)]"
       >
         {showTemplate ? "Hide the message" : "See the message Après-midi sends"}
       </button>
       {showTemplate && (
-        <p className="mt-2 whitespace-pre-wrap rounded-2xl rounded-tl-md bg-white p-3 text-[13px] leading-relaxed shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
+        <p dir="auto" className="mt-2 whitespace-pre-wrap break-words rounded-2xl rounded-tl-md bg-white p-3 text-[13px] leading-relaxed shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
           {templateText}
         </p>
       )}
@@ -298,7 +311,7 @@ export default function GuestShareSheet({
       title={g.name}
       description={[g.phone ? formatPhone(g.phone) : "No number", `${g.seats} seat${g.seats === 1 ? "" : "s"}`].join(" · ")}
       footer={
-        notYetInvited(g) ? (
+        closed ? undefined : notYetInvited(g) ? (
           <Button onClick={() => void markSent(g)} icon={<CheckCircle size={15} />}>
             Mark as sent
           </Button>
@@ -336,6 +349,11 @@ export default function GuestShareSheet({
         )}
         <span>{status.text}</span>
       </p>
+      {ctx.closedReason && (
+        <p role="status" className="-mt-3 mb-5 rounded-2xl bg-[var(--waiting-soft)] px-3.5 py-2.5 text-[13px] leading-snug text-[var(--ink)]">
+          {ctx.closedReason} You can still copy {first}&apos;s message and link below.
+        </p>
+      )}
       {state === "failed" && <p className="-mt-3 mb-5 text-[13px] leading-snug text-[var(--danger)]">{panelDeliveryHint(g.delivery?.error ?? null)}</p>}
       {!g.reply && g.reminder?.status === "failed" && state !== "failed" && (
         <p className="-mt-3 mb-5 text-[13px] leading-snug text-[var(--danger)]">
@@ -353,15 +371,15 @@ export default function GuestShareSheet({
               icon={<BellRinging size={18} />}
               title="Remind from Après-midi"
               detail="A short WhatsApp reminder. At most one a day."
-              disabled={closed ?? remindWait}
-              onClick={() => sender.remind([g.id])}
+              disabled={closed || busy || remindWait}
+              onClick={() => void sender.remind([g.id])}
             />
             <Way
               tone="whatsapp"
               icon={<WhatsappLogo size={20} weight="fill" />}
               title="Remind from my WhatsApp"
               detail={`Opens your WhatsApp on ${first}'s chat, with a reminder ready.`}
-              disabled={closed ?? noNumber}
+              disabled={closed || noNumber}
               href={g.phone ? whatsappChatUrl(g.phone, reminderText) : undefined}
             />
             {canShare && (
@@ -373,6 +391,19 @@ export default function GuestShareSheet({
                 onClick={() => void shareVia(reminderText, false)}
               />
             )}
+          </div>
+          {/* What the host sends from their own phone: shown, so they know
+              what goes out, and copyable. */}
+          <div className="mt-3 rounded-2xl bg-[var(--cream)] p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[12px] font-semibold text-[var(--ink)]/65">The reminder from your WhatsApp</p>
+              <Button size="sm" variant="ghost" onClick={() => void copy(reminderText, false)} icon={<Copy size={14} />} className="-mr-2">
+                Copy
+              </Button>
+            </div>
+            <p dir="auto" className="mt-1 select-text whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--ink)]/80">
+              {reminderText}
+            </p>
           </div>
         </section>
       )}
@@ -389,7 +420,7 @@ export default function GuestShareSheet({
             icon={<WhatsappLogo size={20} weight="fill" />}
             title="From my WhatsApp"
             detail={`Opens your WhatsApp on ${first}'s chat with the message ready. You press send.`}
-            disabled={closed ?? noNumber}
+            disabled={closed || noNumber}
             href={g.phone ? whatsappChatUrl(g.phone, inviteText) : undefined}
             onClick={() => void markSent(g)}
           />
@@ -414,7 +445,7 @@ export default function GuestShareSheet({
       {/* The host's words, sent with the link from their own phone. */}
       <section className="mt-6 rounded-2xl bg-[var(--cream)] p-4">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-[13px] font-semibold text-[var(--ink)]/65">Your message (when you send it yourself)</h3>
+          <h3 className="text-[13px] font-semibold text-[var(--ink)]/65">Your invitation text (when you send it yourself)</h3>
           {!editing && (
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)} icon={<PencilSimple size={14} />}>
               Edit
@@ -424,13 +455,19 @@ export default function GuestShareSheet({
         {editing ? (
           <div className="mt-2 flex flex-col gap-2.5">
             <textarea
+              dir="auto"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               rows={5}
               maxLength={SHARE_MESSAGE_MAX}
               className={`${fieldClass} resize-y leading-relaxed`}
-              aria-label="Your message"
+              aria-label="Your invitation text"
+              aria-describedby="share-message-count"
+              autoFocus
             />
+            <p id="share-message-count" className="-mt-1 text-right text-[12px] tabular-nums text-[var(--ink)]/65" aria-live="polite">
+              {draft.length}/{SHARE_MESSAGE_MAX}
+            </p>
             <p className="text-[12px] leading-snug text-[var(--ink)]/65">
               <strong className="font-semibold text-[var(--ink)]">{"{name}"}</strong> becomes each guest&apos;s first name (both names for a couple),{" "}
               <strong className="font-semibold text-[var(--ink)]">{"{link}"}</strong> their personal link (added at the end if you remove it),{" "}
@@ -465,7 +502,9 @@ export default function GuestShareSheet({
             </div>
           </div>
         ) : (
-          <p className="mt-1.5 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-[var(--ink)]/80">{inviteText}</p>
+          <p dir="auto" className="mt-1.5 select-text whitespace-pre-wrap break-words text-[14px] leading-relaxed text-[var(--ink)]/80">
+            {inviteText}
+          </p>
         )}
       </section>
     </Sheet>

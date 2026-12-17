@@ -73,6 +73,22 @@
     animation: dash-sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
+/* A short question ("Remove Rami?"): centred and only as tall as its
+   content on wider screens; a bottom sheet on a phone like every panel. */
+@media (min-width: 768px) {
+  .dash-sheet.dash-sheet-dialog {
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    max-height: 85dvh;
+    width: min(440px, calc(100vw - 48px));
+    border-radius: 24px;
+  }
+  .dash-sheet.dash-sheet-dialog[open] {
+    animation: dash-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: center;
+  }
+}
 @keyframes dash-sheet-right {
   from { transform: translateX(100%); }
 }

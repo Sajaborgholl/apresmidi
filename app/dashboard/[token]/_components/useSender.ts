@@ -10,15 +10,22 @@ import type { Confirm } from "./ui-client";
 // whether it's an invitation or a reminder: `consentFor` then holds what's
 // waiting on that confirmation.
 type ConsentRequest = { kind: "invite" | "reminder"; ids?: string[]; count: number };
+// What a send ended in, so a panel can stay open until it's known: "sent"
+// (something is on its way), "consent" (the consent step opened), or
+// "nothing" (an error, or no one to send to: the toast says which).
+export type SendOutcome = "sent" | "consent" | "nothing";
 export function useSender(token: string, onNotice: (text: string, error?: boolean) => void, onSent: () => void, confirm: Confirm) {
   const [consentFor, setConsentFor] = useState<ConsentRequest | null>(null);
   const [pending, startTransition] = useTransition();
 
   // What happened, in words: how many are on their way, and why any were
   // left out ("3 were already reminded today").
-  function report(r: SendResult, kind: "invite" | "reminder") {
-    if ("error" in r) return onNotice(r.error, true);
-    if ("needsConsent" in r) return;
+  function report(r: SendResult, kind: "invite" | "reminder"): SendOutcome {
+    if ("error" in r) {
+      onNotice(r.error, true);
+      return "nothing";
+    }
+    if ("needsConsent" in r) return "consent";
     const why = [
       r.remindedToday ? `${r.remindedToday === 1 ? "1 was" : `${r.remindedToday} were`} already reminded today; you can remind them again tomorrow` : "",
       r.onTheWay ? `${r.onTheWay === 1 ? "1 already has a message" : `${r.onTheWay} already have messages`} on the way` : "",
@@ -27,7 +34,8 @@ export function useSender(token: string, onNotice: (text: string, error?: boolea
       .join(", and ");
     if (r.queued === 0) {
       // Not an error: nothing was wrong, there was just no one left to send to.
-      return onNotice(why ? `Nothing sent: ${why}.` : "Nothing sent: there's no one to send to right now.");
+      onNotice(why ? `Nothing sent: ${why}.` : "Nothing sent: there's no one to send to right now.");
+      return "nothing";
     }
     const what = kind === "reminder" ? "reminder" : "invitation";
     const minutes = Math.max(1, Math.ceil((r.queued * 1.2) / 60));
@@ -37,32 +45,48 @@ export function useSender(token: string, onNotice: (text: string, error?: boolea
       }.${why ? ` ${why.charAt(0).toUpperCase()}${why.slice(1)}.` : ""}`
     );
     onSent();
+    return "sent";
   }
 
-  function send(ids: string[], consent = false) {
-    if (ids.length === 0) return;
-    startTransition(async () => {
+  // Runs a send inside the transition (so `pending` is true meanwhile) and
+  // resolves with how it ended. A dropped connection is said plainly.
+  function run(fn: () => Promise<SendOutcome>): Promise<SendOutcome> {
+    return new Promise((resolve) => {
+      startTransition(async () => {
+        try {
+          resolve(await fn());
+        } catch {
+          onNotice("No connection. Nothing was sent. Try again.", true);
+          resolve("nothing");
+        }
+      });
+    });
+  }
+
+  function send(ids: string[], consent = false): Promise<SendOutcome> {
+    if (ids.length === 0) return Promise.resolve("nothing");
+    return run(async () => {
       const r = await sendInvitations(token, ids, consent);
       if ("needsConsent" in r) {
         setConsentFor({ kind: "invite", ids, count: ids.length });
-        return;
+        return "consent";
       }
       setConsentFor(null);
-      report(r, "invite");
+      return report(r, "invite");
     });
   }
 
   // `count`: how many guests it's for, shown in the consent step (without
   // ids, everyone a reminder can go to).
-  function remind(ids?: string[], consent = false, count = ids?.length ?? 0) {
-    startTransition(async () => {
+  function remind(ids?: string[], consent = false, count = ids?.length ?? 0): Promise<SendOutcome> {
+    return run(async () => {
       const r = await sendReminders(token, ids, consent);
       if ("needsConsent" in r) {
         setConsentFor({ kind: "reminder", ids, count });
-        return;
+        return "consent";
       }
       setConsentFor(null);
-      report(r, "reminder");
+      return report(r, "reminder");
     });
   }
 
@@ -70,8 +94,8 @@ export function useSender(token: string, onNotice: (text: string, error?: boolea
   function confirmConsent() {
     const c = consentFor;
     if (!c) return;
-    if (c.kind === "invite") send(c.ids ?? [], true);
-    else remind(c.ids, true, c.count);
+    if (c.kind === "invite") void send(c.ids ?? [], true);
+    else void remind(c.ids, true, c.count);
   }
 
   async function stop() {
@@ -84,7 +108,12 @@ export function useSender(token: string, onNotice: (text: string, error?: boolea
     if (!ok) return;
     startTransition(async () => {
       const r = await cancelQueued(token);
-      onNotice("error" in r ? r.error : `Stopped ${r.cancelled} message${r.cancelled === 1 ? "" : "s"}.`, "error" in r);
+      if ("error" in r) return onNotice(r.error, true);
+      onNotice(
+        r.cancelled === 0
+          ? "Nothing left to stop: every message had already gone out."
+          : `Stopped ${r.cancelled} message${r.cancelled === 1 ? "" : "s"}. ${r.cancelled === 1 ? "It" : "They"} won't be sent.`
+      );
     });
   }
 
