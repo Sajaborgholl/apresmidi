@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FDF1E4">
 <title>Georges & Joanna · 26 June 2027</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,6 +13,8 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: var(--cream); color: var(--ink); font-family: "Cormorant Garamond", serif; }
   body.locked { overflow: hidden; height: 100%; }
+  body.locked .site { visibility: hidden; }
+  html { background: var(--cream); }
   img { display: block; }
   .caps { font: 700 11px/1.5 "Cormorant Garamond", serif; letter-spacing: .3em; text-transform: uppercase; }
   .script { font-family: "Ms Madi", cursive; font-weight: 400; }
@@ -20,7 +23,7 @@
     font: 700 10.5px/1 "Cormorant Garamond", serif; letter-spacing: .24em; text-transform: uppercase; text-decoration: none; cursor: pointer; }
 
   /* ---------- opening ---------- */
-  .gate { position: fixed; inset: 0; z-index: 20; background: var(--cream); display: flex; align-items: center; justify-content: center; transition: opacity .9s ease; }
+  .gate { position: fixed; left: 0; right: 0; top: 0; height: 100lvh; min-height: 100%; z-index: 20; background: var(--cream); display: flex; align-items: center; justify-content: center; transition: opacity .9s ease; }
   .gate.gone { opacity: 0; pointer-events: none; }
   .stage { position: relative; width: 390px; height: 844px; flex: none; background: var(--cream); }
   .g-title { position: absolute; left: 0; right: 0; top: 74px; text-align: center; color: var(--orange); white-space: nowrap; opacity: 0; transition: opacity 1s ease; }
