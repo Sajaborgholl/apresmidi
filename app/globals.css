@@ -65,12 +65,16 @@
   .dash-sheet {
     position: fixed;
     inset: auto 0 0 0;
-    width: 100vw;
+    width: 100%;
     max-height: 92dvh;
     border-radius: 24px 24px 0 0;
   }
+  /* Fades in and rises a little from where it ends up. Not a slide from
+     below the screen: iOS 26 Safari doesn't draw fixed content that sits
+     under its floating bottom bar, and a panel that starts there could stay
+     undrawn (the page dimmed, no panel). */
   .dash-sheet[open] {
-    animation: dash-sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: dash-sheet-up 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 /* A short question ("Remove Rami?"): centred and only as tall as its
@@ -93,7 +97,7 @@
   from { transform: translateX(100%); }
 }
 @keyframes dash-sheet-up {
-  from { transform: translateY(100%); }
+  from { opacity: 0; transform: translateY(32px); }
 }
 .dash-pop {
   animation: dash-pop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
