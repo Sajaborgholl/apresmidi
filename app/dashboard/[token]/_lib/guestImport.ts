@@ -150,6 +150,29 @@ function decodeQuotedPrintable(text: string): string {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
+// A vCard value's parts ("Haddad;Rami;;;"), split on the semicolons that
+// aren't escaped ("\\;" is a semicolon inside a part). Written out rather
+// than as a regex lookbehind, which Safari before 16.4 can't even read: the
+// whole guest-import code would fail to load there.
+function splitVcfParts(value: string): string[] {
+  const parts: string[] = [];
+  let part = "";
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i];
+    if (c === "\\" && i + 1 < value.length) {
+      part += c + value[i + 1];
+      i++;
+    } else if (c === ";") {
+      parts.push(part);
+      part = "";
+    } else {
+      part += c;
+    }
+  }
+  parts.push(part);
+  return parts;
+}
+
 function unescapeVcf(value: string): string {
   return value.replace(/\\([nN,;:\\])/g, (_, c: string) => (c === "n" || c === "N" ? " " : c));
 }
@@ -191,7 +214,7 @@ export function parseVcf(text: string, dial: string): ImportRow[] {
     } else if (prop === "FN") {
       card.fn = unescapeVcf(value).trim();
     } else if (prop === "N") {
-      const [family = "", given = ""] = value.split(/(?<!\\);/).map((p) => unescapeVcf(p).trim());
+      const [family = "", given = ""] = splitVcfParts(value).map((p) => unescapeVcf(p).trim());
       card.n = [given, family].filter(Boolean).join(" ");
     } else if (prop === "TEL") {
       const number = value.trim().replace(/^tel:/i, "");

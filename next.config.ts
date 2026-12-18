@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   // include it — so this just keeps it from sitting over the page locally.
   // Build and runtime errors still surface in the full-screen overlay.
   devIndicators: false,
+  // Lets a phone on the same Wi-Fi open the dev server by its network
+  // address (http://192.168.x.x:3733). Without it Next.js blocks the page's
+  // dev scripts for any host but localhost, so the page shows but no button
+  // works. Development only: production builds ignore it.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
   experimental: {
     // Server Actions default to a 1MB request body limit — too small for
     // real photo uploads (createOrder in app/order/[slug]/actions.ts takes

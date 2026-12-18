@@ -76,11 +76,18 @@ export function Sheet({
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
-      d.showModal();
+      // Safari before 15.4 has no showModal: the panel still opens there.
+      if (typeof d.showModal === "function") d.showModal();
+      else d.setAttribute("open", "");
       // The browser focuses the first button (the ×); a field or button
       // marked data-autofocus takes the focus instead (the name field,
-      // Cancel in a confirmation).
-      d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+      // Cancel in a confirmation). Not a text field on a touch screen: its
+      // keyboard would open while the panel is still sliding up, and iPhone
+      // Safari then scrolls the page so the panel ends up out of view. There
+      // the host taps the field when they're ready to type.
+      const target = d.querySelector<HTMLElement>("[data-autofocus]");
+      const opensKeyboard = target?.matches("input:not([type=checkbox]):not([type=radio]), textarea, select");
+      if (target && !(opensKeyboard && window.matchMedia("(pointer: coarse)").matches)) target.focus();
     }
     if (!open && d.open) d.close();
   }, [open]);
