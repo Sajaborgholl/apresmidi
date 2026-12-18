@@ -22,13 +22,14 @@
   /* ---------- opening ---------- */
   .gate { position: fixed; inset: 0; z-index: 20; background: var(--cream); display: flex; align-items: center; justify-content: center; transition: opacity .9s ease; }
   .gate.gone { opacity: 0; pointer-events: none; }
-  .stage { position: relative; width: 390px; height: 844px; flex: none; }
-  .g-title { position: absolute; left: 0; right: 0; top: 250px; text-align: center; color: var(--orange); white-space: nowrap; opacity: 0; transition: opacity 1s ease; }
+  .stage { position: relative; width: 390px; height: 844px; flex: none; background: var(--cream); }
+  .g-title { position: absolute; left: 0; right: 0; top: 74px; text-align: center; color: var(--orange); white-space: nowrap; opacity: 0; transition: opacity 1s ease; }
   .g-title.on { opacity: 1; }
-  .g-names { position: absolute; left: 0; right: 0; top: 278px; text-align: center; font-size: 46px; color: var(--orange); opacity: 0; transition: opacity 1s ease .4s; }
+  .g-names { position: absolute; left: 0; right: 0; top: 690px; text-align: center; font-size: 46px; color: var(--orange); opacity: 0; transition: opacity 1s ease .4s; }
   .g-names.on { opacity: 1; }
-  .rider { position: absolute; left: 0; top: 0; width: 300px; will-change: transform; pointer-events: none; }
-  .tap { position: absolute; left: 50%; top: 640px; transform: translate(-50%, 6px); opacity: 0; pointer-events: none; transition: opacity .7s, transform .7s; background: var(--cream); }
+  .scene { position: absolute; left: 20px; top: 116px; width: 350px; height: 556px; background: url(scene.webp) center/100% 100% no-repeat; mix-blend-mode: multiply; }
+  .rider { position: absolute; left: 0; top: 0; width: 207px; will-change: transform; pointer-events: none; }
+  .tap { position: absolute; left: 50%; top: 756px; transform: translate(-50%, 6px); opacity: 0; pointer-events: none; transition: opacity .7s, transform .7s; background: var(--cream); }
   .tap.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; animation: breathe 2.4s ease-in-out 1s infinite; }
   .tap.out { opacity: 0 !important; animation: none; pointer-events: none; }
   @keyframes breathe { 50% { box-shadow: 0 0 0 7px rgba(255,90,31,.09); } }
@@ -177,7 +178,8 @@
   <div class="stage" id="stage">
     <div class="g-title caps" id="gt">You're invited to our wedding</div>
     <div class="g-names script" id="gn">Joanna &amp; Georges</div>
-    <img class="rider" id="rider" src="vespa.webp" alt="Joanna and Georges on a Vespa">
+    <div class="scene"></div>
+    <img class="rider" id="rider" src="couple_veil.webp" alt="Joanna and Georges on a Vespa">
     <button class="btn tap" id="tap">Tap to open</button>
   </div>
 </div>
@@ -336,19 +338,19 @@
   fit(); addEventListener('resize', fit);
 
   // opening: in from the left, wait, (tap) ride off to the right
-  var RW = 300, RH = RW * 876 / 1100, REST = 195, GROUND = 600, T_IN = 1.7, T_OUT = 1.1;
+  var RW = 207, RH = 252, ANCH = 0.62, REST = 186, GROUND = 670, T_IN = 1.7, T_OUT = 1.1;
   function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
   function outC(p) { return 1 - Math.pow(1 - p, 3); }
   function inC(p) { return p * p * p; }
   var tapAt = null;
   function render(t) {
     var cx, lean = 0;
-    if (t < T_IN) { var p = clamp(t / T_IN); cx = -RW / 2 + (REST + RW / 2) * outC(p); lean = -2.5 * (1 - p); }
+    if (t < T_IN) { var p = clamp(t / T_IN); cx = -RW + (REST + RW) * outC(p); lean = -2.5 * (1 - p); }
     else if (tapAt === null || t < tapAt) cx = REST;
-    else { var q = clamp((t - tapAt) / T_OUT); cx = REST + (390 + RW / 2 + 30 - REST) * inC(q); lean = 2 * Math.min(1, q * 3); }
+    else { var q = clamp((t - tapAt) / T_OUT); cx = REST + (390 + RW + 30 - REST) * inC(q); lean = 2 * Math.min(1, q * 3); }
     var bob = Math.sin(t * 2 * Math.PI * 3.1) * 1.8 + Math.sin(t * 2 * Math.PI * 7.3) * .5;
     var rot = lean + Math.sin(t * 2 * Math.PI * 1.6) * .35;
-    rider.style.transform = 'translate(' + (cx - RW / 2).toFixed(1) + 'px,' + (GROUND - RH + bob).toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
+    rider.style.transform = 'translate(' + (cx - RW * ANCH).toFixed(1) + 'px,' + (GROUND - RH + bob).toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
     tap.classList.toggle('on', t > T_IN + .3 && tapAt === null);
   }
   var t0 = null, seeking = false, opened = false;
@@ -363,7 +365,7 @@
   window.__seek = function (t, tp) { seeking = true; tapAt = tp == null ? null : tp; $('gt').classList.add('on'); $('gn').classList.add('on'); render(t); };
   window.__open = function () { seeking = true; openSite(); };
   render(0);
-  var pre = [rider.src].map(function (u) { return new Promise(function (r) { var i = new Image(); i.onload = i.onerror = r; i.src = u; }); });
+  var pre = [rider.src, 'scene.webp'].map(function (u) { return new Promise(function (r) { var i = new Image(); i.onload = i.onerror = r; i.src = u; }); });
   Promise.all(pre).then(function () { setTimeout(function () { if (seeking) return; $('gt').classList.add('on'); $('gn').classList.add('on'); t0 = performance.now(); requestAnimationFrame(loop); }, 300); });
 
   // reveal on scroll
