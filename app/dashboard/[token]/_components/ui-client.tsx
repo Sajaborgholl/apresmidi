@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 import { createPortal } from "react-dom";
 import { Check, DotsThree, Minus, Plus, X } from "@phosphor-icons/react";
 import { Button, IconButton } from "./ui";
+import { sheetDebugOn, sheetDebugVariant, startSheetDebug } from "./sheetDebug";
 
 // The dashboard's interactive building blocks (ui.tsx holds the static
 // ones): a side panel, a "⋯" menu, filter tabs and toasts.
@@ -76,9 +77,12 @@ export function Sheet({
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
+      const debug = sheetDebugOn();
+      if (debug) sheetDebugVariant(d);
       // Safari before 15.4 has no showModal: the panel still opens there.
       if (typeof d.showModal === "function") d.showModal();
       else d.setAttribute("open", "");
+      if (debug) startSheetDebug(d);
       // The browser focuses the first button (the ×); a field or button
       // marked data-autofocus takes the focus instead (the name field,
       // Cancel in a confirmation). Not a text field on a touch screen: its

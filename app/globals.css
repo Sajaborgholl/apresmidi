@@ -93,6 +93,21 @@
     transform-origin: center;
   }
 }
+/* TEMPORARY (?debug=sheet&v=…, see sheetDebug.ts): other ways to show a
+   panel, to find the one iPhone Safari draws. */
+.dash-sheet[data-variant~="noanim"][open] {
+  animation: none !important;
+}
+.dash-sheet[data-variant~="top"] {
+  top: 8vh !important;
+  bottom: auto !important;
+}
+.dash-sheet[data-variant~="vh"] {
+  max-height: 92vh !important;
+}
+.dash-sheet[data-variant~="clear"]::backdrop {
+  background: transparent !important;
+}
 @keyframes dash-sheet-right {
   from { transform: translateX(100%); }
 }
