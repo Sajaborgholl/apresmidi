@@ -153,10 +153,10 @@
   .lights { width: 100%; max-width: 360px; margin: 0 auto; }
   .end p { margin-top: 26px; }
   .end .names { font-size: 54px; }
-  .road { position: relative; height: 230px; margin-top: 18px; }
-  .road img { position: absolute; bottom: 10px; width: 260px; left: -270px; }
+  .road { position: relative; height: 300px; margin-top: 18px; }
+  .road img { position: absolute; bottom: 6px; width: 240px; left: -260px; mix-blend-mode: multiply; }
   .road.in img { animation: away 5.5s cubic-bezier(.45,0,.55,1) .3s forwards; }
-  @keyframes away { 0% { transform: translateX(0); } 45%, 60% { transform: translateX(330px); } 100% { transform: translateX(760px); } }
+  @keyframes away { 0% { left: -260px; } 45%, 60% { left: calc(50% - 149px); } 100% { left: calc(100% + 60px); } }
   .foot { padding: 4px 0 34px; }
 
   /* celebration venue (watercolour) */
@@ -336,7 +336,7 @@
     <img class="lights reveal" src="lights.webp" alt="">
     <p class="reveal">We can't wait to celebrate with you</p>
     <div class="names script reveal">Georges <span>&amp;</span> Joanna</div>
-    <div class="road" id="road"><img src="vespa.webp" alt=""></div>
+    <div class="road" id="road"><img src="couple_veil.webp" alt=""></div>
     <div class="foot caps">26 · 06 · 2027</div>
   </section>
 </main>
