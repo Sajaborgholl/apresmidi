@@ -111,6 +111,24 @@
   .tl-ico.right { transform: rotate(6deg); } .tl-ico.left { transform: rotate(-6deg); }
   .tl-ico.reveal.in { transform: rotate(var(--r, 0deg)); }
   .tl-ico.right { --r: 6deg; } .tl-ico.left { --r: -6deg; }
+
+  /* the celebration venue */
+  .venue-sec { --brown: #9c6644; }
+  .venue { position: relative; width: 100%; max-width: 360px; margin: 14px auto 0; aspect-ratio: 999 / 1240; overflow: visible; }
+  .venue-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .v-dance { position: absolute; left: 60%; top: 52.6%; width: 11%; transform-origin: 50% 100%; animation: sway 3.2s ease-in-out infinite; }
+  @keyframes sway { 0%,100% { transform: translateX(-50%) rotate(-2.5deg); } 50% { transform: translateX(-50%) rotate(2.5deg); } }
+  .v-walk { position: absolute; bottom: -1%; left: 0; width: 21%; opacity: 0; will-change: transform; }
+  .venue.in .v-walk { opacity: 1; }
+  .venue.in .w1 { animation: walk 9s linear .4s infinite, bob .55s ease-in-out infinite; }
+  .venue.in .w2 { animation: walk 9s linear 4.9s infinite backwards, bob .55s ease-in-out .27s infinite; }
+  @keyframes walk { 0% { left: -30%; } 100% { left: 108%; } }
+  @keyframes bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+  .venue::after { content: ""; position: absolute; inset: 0 -40px; pointer-events: none; }
+  .v-info { margin-top: 18px; text-align: center; color: var(--brown); }
+  .v-time { font: 400 40px/1 "Ms Madi", cursive; }
+  .v-place { margin-top: 8px; font: 600 11px/1.4 "Cormorant Garamond", serif; letter-spacing: .26em; text-transform: uppercase; }
+  .venue-sec { overflow: hidden; padding-bottom: 50px; }
 </style>
 </head>
 <body class="locked">
@@ -177,6 +195,21 @@
           <a class="tl-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=Grand+House+Lebanon">Location</a>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="venue-sec" id="venueSec">
+    <div class="tl-title reveal" style="color:var(--brown)">The Celebration</div>
+    <div class="venue reveal" id="venue">
+      <img class="venue-art" src="venue.webp" alt="Grand House">
+      <img class="v-dance" src="dancers.webp" alt="">
+      <img class="v-walk w1" src="waiter.webp" alt="">
+      <img class="v-walk w2" src="waitress.webp" alt="">
+    </div>
+    <div class="v-info reveal">
+      <div class="v-time">7:30 PM</div>
+      <div class="v-place">Grand House</div>
+      <a class="tl-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=Grand+House+Lebanon">Location</a>
     </div>
   </section>
 
