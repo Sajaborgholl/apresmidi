@@ -69,12 +69,8 @@
     max-height: 92dvh;
     border-radius: 24px 24px 0 0;
   }
-  /* Fades in and rises a little from where it ends up. Not a slide from
-     below the screen: iOS 26 Safari doesn't draw fixed content that sits
-     under its floating bottom bar, and a panel that starts there could stay
-     undrawn (the page dimmed, no panel). */
   .dash-sheet[open] {
-    animation: dash-sheet-up 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: dash-sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 /* A short question ("Remove Rami?"): centred and only as tall as its
@@ -93,26 +89,11 @@
     transform-origin: center;
   }
 }
-/* TEMPORARY (?debug=sheet&v=…, see sheetDebug.ts): other ways to show a
-   panel, to find the one iPhone Safari draws. */
-.dash-sheet[data-variant~="noanim"][open] {
-  animation: none !important;
-}
-.dash-sheet[data-variant~="top"] {
-  top: 8vh !important;
-  bottom: auto !important;
-}
-.dash-sheet[data-variant~="vh"] {
-  max-height: 92vh !important;
-}
-.dash-sheet[data-variant~="clear"]::backdrop {
-  background: transparent !important;
-}
 @keyframes dash-sheet-right {
   from { transform: translateX(100%); }
 }
 @keyframes dash-sheet-up {
-  from { opacity: 0; transform: translateY(32px); }
+  from { transform: translateY(100%); }
 }
 .dash-pop {
   animation: dash-pop 0.16s cubic-bezier(0.22, 1, 0.36, 1);

@@ -1,21 +1,12 @@
 // TEMPORARY: finds out why panels don't appear in iPhone Safari (the page
 // dims, no panel). Only on with ?debug=sheet in the address; remove this
-// file, its two calls in ui-client.tsx and the "TEMPORARY" rules in
-// globals.css once that's fixed.
+// file and its two calls in ui-client.tsx once that's confirmed fixed.
 //
 // A yellow box at the top of the page (under the dimmed backdrop, still
 // readable) reports where Safari puts the open panel and how it draws it.
-// ?v= tries other ways to show the panel, several at once with "+":
-// noanim (no animation), top (held from the top, not the bottom edge),
-// vh (vh instead of dvh), clear (no dimming).
 
 export function sheetDebugOn(): boolean {
   return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("debug") === "sheet";
-}
-
-// Before showModal, so the variant applies from the first frame.
-export function sheetDebugVariant(d: HTMLDialogElement) {
-  d.dataset.variant = new URLSearchParams(window.location.search).get("v") ?? "";
 }
 
 const errors: string[] = [];
@@ -57,7 +48,7 @@ export function startSheetDebug(d: HTMLDialogElement) {
     const vv = window.visualViewport;
     const hit = document.elementFromPoint(innerWidth / 2, innerHeight - 120);
     box!.textContent = [
-      `t=${n(performance.now() - t0)}ms open=${d.open} v=${d.dataset.variant || "-"}`,
+      `t=${n(performance.now() - t0)}ms open=${d.open} `,
       `rect top=${n(r.top)} bottom=${n(r.bottom)} h=${n(r.height)} w=${n(r.width)}`,
       `inner h=${ir ? n(ir.height) : "none"} kids=${d.childElementCount}`,
       `display=${cs.display} vis=${cs.visibility} opacity=${cs.opacity} pos=${cs.position}`,

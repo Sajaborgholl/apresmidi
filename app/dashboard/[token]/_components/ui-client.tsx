@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 import { createPortal } from "react-dom";
 import { Check, DotsThree, Minus, Plus, X } from "@phosphor-icons/react";
 import { Button, IconButton } from "./ui";
-import { sheetDebugOn, sheetDebugVariant, startSheetDebug } from "./sheetDebug";
+import { sheetDebugOn, startSheetDebug } from "./sheetDebug";
 
 // The dashboard's interactive building blocks (ui.tsx holds the static
 // ones): a side panel, a "⋯" menu, filter tabs and toasts.
@@ -78,7 +78,6 @@ export function Sheet({
     if (!d) return;
     if (open && !d.open) {
       const debug = sheetDebugOn();
-      if (debug) sheetDebugVariant(d);
       // Safari before 15.4 has no showModal: the panel still opens there.
       if (typeof d.showModal === "function") d.showModal();
       else d.setAttribute("open", "");
@@ -110,7 +109,12 @@ export function Sheet({
       }}
     >
       {open && (
-        <div className="flex h-full max-h-[inherit] flex-col">
+        // Fills the panel only where the panel has a set height (the side
+        // panel on wider screens). Elsewhere the panel takes its content's
+        // height: a content "100% of the panel" inside a panel "as tall as
+        // its content" came out 0px tall in iPhone Safari 26 (the page
+        // dimmed, no panel).
+        <div className={`flex max-h-[inherit] flex-col ${size === "panel" ? "md:h-full" : ""}`}>
           <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-4 sm:px-6 sm:py-5">
             <div className="min-w-0">
               <h2 id={titleId} className="display text-[18px] font-bold leading-tight">
