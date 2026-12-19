@@ -302,12 +302,14 @@ export function Menu({ label, items, up = false, triggerClassName }: { label: st
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
+    // pointerdown, not mousedown: iPhone Safari sends no mousedown for a tap
+    // on a part of the page that isn't a button or link.
+    const onDown = (e: PointerEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
     (list.current?.querySelector<HTMLElement>("[aria-checked=true]") ?? list.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
-    return () => document.removeEventListener("mousedown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
   function onKey(e: KeyboardEvent) {
@@ -336,8 +338,14 @@ export function Menu({ label, items, up = false, triggerClassName }: { label: st
       ref={wrap}
       className="relative"
       onKeyDown={onKey}
+      // Closes when the focus moves to something else (Tab away). Not when it
+      // moves to nothing: iPhone Safari doesn't focus a tapped button, so
+      // tapping an item blurred the menu and closed it before the tap
+      // reached the item (no item worked on the phone). Taps outside the
+      // menu close it through the pointerdown listener above.
       onBlur={(e) => {
-        if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+        const next = e.relatedTarget as Node | null;
+        if (open && next && !wrap.current?.contains(next)) setOpen(false);
       }}
     >
       {triggerClassName ? (
