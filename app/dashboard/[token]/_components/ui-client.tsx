@@ -337,7 +337,12 @@ export function Menu({ label, items, up = false, triggerClassName }: { label: st
       className="relative"
       onKeyDown={onKey}
       onBlur={(e) => {
-        if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+        // Closes when focus moves to something outside (tabbing away). Not
+        // when focus just drops (no relatedTarget): Safari doesn't focus a
+        // button it's tapped on, so a tap on an item would close the menu
+        // before the item's action runs. Taps outside close it (onDown).
+        const next = e.relatedTarget as Node | null;
+        if (open && next && !wrap.current?.contains(next)) setOpen(false);
       }}
     >
       {triggerClassName ? (
