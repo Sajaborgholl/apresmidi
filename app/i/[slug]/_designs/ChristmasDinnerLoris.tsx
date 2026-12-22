@@ -484,7 +484,6 @@ function Reply({ invite, guest }: { invite: Invite; guest?: InviteGuest | null }
         <RsvpByInvitationNote className="xd-lead xd-note" closed={Boolean(guest)} />
       ) : showForm ? (
         <form ref={formRef} noValidate onSubmit={onEnter}>
-          <RsvpNameField rsvp={rsvp} plain className="xd-field" labelClassName="xd-caps" placeholder="Write it here" />
           <div className="xd-q">
             <p className="xd-caps">How many of you?</p>
             <div ref={glassesRef} className={`xd-glasses${count === 1 ? " solo" : ""}${clink ? " clink" : ""}`}>
@@ -519,6 +518,7 @@ function Reply({ invite, guest }: { invite: Invite; guest?: InviteGuest | null }
               )}
             </div>
           </div>
+          <RsvpNameField rsvp={rsvp} plain className="xd-field" labelClassName="xd-caps" placeholder="Write it here" />
           <p className={`xd-err${error ? " on" : ""}`} role="alert">
             {error}
           </p>
@@ -716,14 +716,14 @@ const CSS = `
 .xd-place::after { content: ''; position: absolute; left: 6%; right: 6%; bottom: -1px; height: 6px; background: linear-gradient(rgba(150,110,90,0), rgba(150,110,90,.12)); }
 .xd-place span { font-family: 'Pinyon Script', cursive; font-weight: 400; font-size: clamp(17px, 5.4vw, 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 4px; }
 .xd-place span.ph { opacity: .35; }
-.xd-field { display: block; margin: 8px 34px 0; }
+.xd-field { display: block; margin: 24px 34px 0; }
 .xd-field span { display: block; margin-bottom: 4px; }
 .xd .xd-field input { width: 100%; border: 0; border-bottom: 1px solid rgba(110,31,43,.4); background: transparent; text-align: center; color: var(--wine);
   font: 600 19px 'Cormorant Garamond', serif; padding: 8px 4px; outline: none; border-radius: 0; }
 .xd .xd-field input:focus { border-bottom-color: var(--wine); box-shadow: 0 1px 0 var(--wine); }
 .xd .xd-field input::placeholder { color: rgba(110,31,43,.35); }
-.xd .xd-err { min-height: 18px; font-size: 14px; margin: 8px 28px 0; opacity: 0; transition: opacity .2s; }
-.xd .xd-err.on { opacity: 1; }
+.xd .xd-err { font-size: 14px; margin: 0 28px; }
+.xd .xd-err.on { margin-top: 8px; }
 .xd-q { margin-top: 22px; }
 .xd-glasses { position: relative; display: flex; justify-content: center; align-items: flex-end; gap: 4px; margin-top: 4px; height: 180px; }
 .xd-gl { width: 110px; border: 0; background: none; padding: 0; cursor: pointer; transition: transform .5s cubic-bezier(.3,1.4,.5,1), opacity .35s, filter .35s; }
@@ -737,7 +737,7 @@ const CSS = `
 .xd-count b { font-weight: 700; }
 .xd .xd-count button { width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(110,31,43,.45); background: none; font-size: 20px; line-height: 1; cursor: pointer; }
 .xd .xd-count button:disabled { opacity: .3; cursor: default; }
-.xd-actions { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.xd-actions { margin-top: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .xd .xd-actions .xd-btn { font-size: 11px; padding: 15px 26px; }
 .xd .xd-link { background: none; border: 0; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; opacity: .8; padding: 4px 8px; }
 .xd-spark { position: absolute; left: 50%; top: 30px; width: 6px; height: 6px; border-radius: 50%; background: #E9C77A; box-shadow: 0 0 6px #F3D28A; pointer-events: none; }
