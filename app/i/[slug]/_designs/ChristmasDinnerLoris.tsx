@@ -179,11 +179,12 @@ function Gate({ date, onOpen, onGone }: { date: string | null; onOpen: () => voi
       </div>
       <Snow count={90} />
       <div className="xd-title">
+        {/* The host's company (a private design for its team dinner), above
+            the title in the sky: under the date it sat on the roof. */}
+        <img className="xd-logo" src={`${A}/logo.png`} alt="EDT & Partners" />
         <p className="xd-caps">You&apos;re invited to</p>
         <p className="xd-script xd-title-h">Christmas Dinner</p>
         {date && <p className="xd-title-d">{date}</p>}
-        {/* The host's company (a private design for its team dinner). */}
-        <img className="xd-logo" src={`${A}/logo.png`} alt="EDT & Partners" />
       </div>
       {door && (
         <button type="button" className="xd-ring" style={{ left: door.x, top: door.y }} onClick={open} aria-label="Open the door" tabIndex={-1} />
@@ -670,10 +671,10 @@ const CSS = `
   background: radial-gradient(closest-side, rgba(255,214,140,.55), rgba(255,214,140,0)); mix-blend-mode: soft-light; animation: xd-flick 3.2s ease-in-out infinite; }
 @keyframes xd-flick { 0%,100% { opacity: .55; } 40% { opacity: 1; } 60% { opacity: .7; } }
 .xd-snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.xd-title { position: absolute; left: 0; right: 0; top: 7.2%; text-align: center; transition: opacity .5s; }
+.xd-title { position: absolute; left: 0; right: 0; top: calc(18px + env(safe-area-inset-top)); text-align: center; transition: opacity .5s; }
 .xd .xd-title-h { font-size: clamp(46px, 14vw, 62px); line-height: .95; margin: 8px 0 10px; }
 .xd-title-d { font-size: 14px; letter-spacing: .3em; font-weight: 700; }
-.xd-logo { display: block; width: 72px; height: auto; margin: 14px auto 0; opacity: .92; }
+.xd-logo { display: block; width: 62px; height: auto; margin: 0 auto 14px; opacity: .92; }
 .xd-ring { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 0; background: none; cursor: pointer; padding: 0; }
 .xd-ring::before, .xd-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(255,236,200,.95); box-shadow: 0 0 18px rgba(255,214,140,.8); animation: xd-pulse 2.2s ease-out infinite; }
 .xd-ring::after { animation-delay: 1.1s; }
