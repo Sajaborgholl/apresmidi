@@ -675,6 +675,14 @@ const CSS = `
 .xd .xd-title-h { font-size: clamp(46px, 14vw, 62px); line-height: .95; margin: 8px 0 10px; }
 .xd-title-d { font-size: 14px; letter-spacing: .3em; font-weight: 700; }
 .xd-logo { display: block; width: 62px; height: auto; margin: 0 auto 14px; opacity: .92; }
+/* Short screens (in-app browsers, small phones): the house's roof comes up
+   higher, so the logo and title get more compact to stay in the sky. */
+@media (max-height: 760px) {
+  .xd-title { top: calc(10px + env(safe-area-inset-top)); }
+  .xd-logo { width: 50px; margin-bottom: 8px; }
+  .xd .xd-title-h { font-size: clamp(38px, 11.5vw, 50px); margin: 4px 0 5px; }
+  .xd-title-d { font-size: 12.5px; }
+}
 .xd-ring { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 0; background: none; cursor: pointer; padding: 0; }
 .xd-ring::before, .xd-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(255,236,200,.95); box-shadow: 0 0 18px rgba(255,214,140,.8); animation: xd-pulse 2.2s ease-out infinite; }
 .xd-ring::after { animation-delay: 1.1s; }
