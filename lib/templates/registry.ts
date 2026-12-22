@@ -79,6 +79,9 @@ export type TemplateEntry = {
   // gallery, the template pages and the order flow (it can't be bought).
   // Its invite is created by hand (see the design's file).
   private?: boolean;
+  // The browser tab and link preview title, for a one-off design whose event
+  // has its own name. Otherwise it's "<hosts> invite you".
+  pageTitle?: string;
 };
 
 export const TEMPLATE_REGISTRY: TemplateEntry[] = [
@@ -294,6 +297,7 @@ export const TEMPLATE_REGISTRY: TemplateEntry[] = [
     slug: "christmas-dinner-loris",
     name: "Christmas Dinner at Loris",
     category: "christmas-dinner",
+    pageTitle: "Christmas Dinner at Loris",
     component: ChristmasDinnerLoris,
     previewBackground: "#F2E8DC",
     fullPreview: true,

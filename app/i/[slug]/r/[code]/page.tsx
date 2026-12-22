@@ -19,12 +19,13 @@ type Params = Promise<{ slug: string; code: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
-  const { invite } = await loadPublicInvite(slug);
+  const { invite, template } = await loadPublicInvite(slug);
+  const title = template.pageTitle ?? `${invite.host_names} invite you`;
   return {
-    title: `${invite.host_names} invite you`,
+    title,
     description: "Open the invitation and RSVP.",
     robots: { index: false, follow: false },
-    openGraph: { title: `${invite.host_names} invite you`, description: "Open the invitation and RSVP." },
+    openGraph: { title, description: "Open the invitation and RSVP." },
   };
 }
 

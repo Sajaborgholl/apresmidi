@@ -14,14 +14,15 @@ type Params = Promise<{ slug: string; token: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
-  const { invite } = await loadPublicInvite(slug);
+  const { invite, template } = await loadPublicInvite(slug);
+  const title = template.pageTitle ?? `${invite.host_names} invite you`;
   // What WhatsApp shows under the link. Deliberately not the guest's name:
   // link previews can be cached and shown to anyone the link is forwarded to.
   return {
-    title: `${invite.host_names} invite you`,
+    title,
     description: "Open your personal invitation and RSVP.",
     robots: { index: false, follow: false },
-    openGraph: { title: `${invite.host_names} invite you`, description: "Open your personal invitation and RSVP." },
+    openGraph: { title, description: "Open your personal invitation and RSVP." },
   };
 }
 
