@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Invite } from "@/lib/types";
 import { isGuestToken } from "@/lib/guestRules";
-import { calendarEvent, eventTitle, googleCalendarUrl, icsFile, outlookCalendarUrl } from "@/lib/calendar";
+import { calendarEvent, eventHours, eventTitle, googleCalendarUrl, icsFile, outlookCalendarUrl } from "@/lib/calendar";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -26,7 +26,7 @@ export default function SaveTheDate({
   invite: Invite;
   category?: string;
   triggerClassName?: string;
-  triggerLabel?: string;
+  triggerLabel?: ReactNode;
   // A real guest's personal-link token: the calendar entry then links to
   // their own invitation, where they can reply (the general link can't).
   guestToken?: string;
@@ -49,6 +49,7 @@ export default function SaveTheDate({
     venueName: invite.venue_name,
     venueMapUrl: invite.venue_map_url,
     guestUrl,
+    hours: eventHours(category),
   });
 
   // Close on a tap outside the menu, or Escape.

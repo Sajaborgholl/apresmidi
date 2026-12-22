@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { calendarEvent, eventTitle, icsFile } from "@/lib/calendar";
+import { calendarEvent, eventHours, eventTitle, icsFile } from "@/lib/calendar";
 import { slugify } from "@/app/order/[slug]/_lib/slugify";
 import { getInviteGuest } from "@/lib/guests";
 
@@ -38,6 +38,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     venueName: invite.venue_name,
     venueMapUrl: invite.venue_map_url,
     guestUrl,
+    hours: eventHours(category),
   });
   if (!event) {
     return new NextResponse("This invitation has no date yet", { status: 404 });

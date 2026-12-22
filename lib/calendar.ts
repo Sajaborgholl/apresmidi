@@ -7,6 +7,11 @@
 // How long the event lasts in the guest's calendar — invites only store a
 // start time.
 export const EVENT_HOURS = 3;
+// Events whose design states its own end time ("6:00 – 8:00 PM").
+const HOURS_BY_CATEGORY: Record<string, number> = { "christmas-dinner": 2 };
+export function eventHours(category: string | null | undefined): number {
+  return HOURS_BY_CATEGORY[category ?? ""] ?? EVENT_HOURS;
+}
 
 export type WallClock = { year: number; month: number; day: number; hour: number; minute: number };
 
@@ -108,7 +113,7 @@ export type CalendarEvent = {
 };
 
 // "pre-wedding": Sultan & Jana's design also saves its evening-before event.
-const OCCASION: Record<string, string> = { wedding: "wedding", "pre-wedding": "pre-wedding", birthday: "birthday", bachelorette: "bachelorette" };
+const OCCASION: Record<string, string> = { wedding: "wedding", "pre-wedding": "pre-wedding", birthday: "birthday", bachelorette: "bachelorette", "christmas-dinner": "Christmas dinner" };
 
 // "Peyton & Shane's wedding" — by the template's category; anything else gets
 // a plain "Peyton & Shane's celebration".
@@ -122,6 +127,8 @@ export function calendarEvent(input: {
   venueName: string | null | undefined;
   venueMapUrl: string | null | undefined;
   guestUrl: string;
+  // Defaults to EVENT_HOURS; see eventHours.
+  hours?: number;
 }): CalendarEvent | null {
   const start = parseWallClock(input.eventDate);
   if (!start) return null;
@@ -130,7 +137,7 @@ export function calendarEvent(input: {
   return {
     title: input.title,
     start,
-    end: addHours(start, EVENT_HOURS),
+    end: addHours(start, input.hours ?? EVENT_HOURS),
     location: input.venueName || null,
     description: lines.join("\n"),
     url: input.guestUrl,

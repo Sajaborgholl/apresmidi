@@ -76,7 +76,7 @@ export function templateVariables(body: string): string[] {
 
 // ---------------------------------------------------------------- values
 
-const EVENT: Record<string, string> = { wedding: "wedding", bachelorette: "bachelorette party", birthday: "birthday celebration" };
+const EVENT: Record<string, string> = { wedding: "wedding", bachelorette: "bachelorette party", birthday: "birthday celebration", "christmas-dinner": "Christmas dinner" };
 
 // Meta rejects variable values with line breaks, tabs or more than four
 // spaces in a row, and empty ones; long values are cut.

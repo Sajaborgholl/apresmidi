@@ -98,27 +98,30 @@ export function useGuestRsvp(guest: InviteGuest | null | undefined) {
   // number box can be cleared to type a new value without snapping back to 1.
   const setGuestCount = (n: number) => setGuestCountRaw(Math.min(maxGuests, Math.max(0, Math.floor(n) || 0)));
 
-  async function submit(e?: FormEvent) {
+  // `answer`: for designs whose buttons answer and send in one tap (Christmas
+  // Dinner); the others pick first, then send. Resolves to whether it was saved.
+  async function submit(e?: FormEvent, answer: boolean | null = attending): Promise<boolean> {
     e?.preventDefault();
-    if (!guest || loading || closed) return;
+    if (!guest || loading || closed) return false;
     if (needsName && !cleanGuestName(name)) {
       setError("Please write your name.");
-      return;
+      return false;
     }
-    if (attending === null) {
+    if (answer === null) {
       setError("Please choose whether you're coming.");
-      return;
+      return false;
     }
+    setAttending(answer);
     const reply: GuestReply = {
-      attending,
-      guest_count: attending ? Math.min(maxGuests, Math.max(1, guestCount)) : 0,
+      attending: answer,
+      guest_count: answer ? Math.min(maxGuests, Math.max(1, guestCount)) : 0,
       message: message.trim() || null,
     };
     if (guest.demo) {
       setSaved(reply);
       setEditing(false);
       if (openCode) setJoinedToken("demo");
-      return;
+      return true;
     }
     setLoading(true);
     setError("");
@@ -137,7 +140,7 @@ export function useGuestRsvp(guest: InviteGuest | null | undefined) {
     }
     if (result.error) {
       setError(result.error);
-      return;
+      return false;
     }
     const newToken = "token" in result && typeof result.token === "string" ? result.token : null;
     if (openCode && newToken) {
@@ -148,6 +151,7 @@ export function useGuestRsvp(guest: InviteGuest | null | undefined) {
     }
     setSaved(result.reply ?? reply);
     setEditing(false);
+    return true;
   }
 
   function edit() {

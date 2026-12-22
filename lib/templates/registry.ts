@@ -14,6 +14,7 @@ import BirthdayDisco from "@/app/i/[slug]/_designs/BirthdayDisco";
 import BirthdayCreamPink from "@/app/i/[slug]/_designs/BirthdayCreamPink";
 import BirthdayRetroPolaroid from "@/app/i/[slug]/_designs/BirthdayRetroPolaroid";
 import BirthdaySabine18 from "@/app/i/[slug]/_designs/BirthdaySabine18";
+import ChristmasDinnerLoris from "@/app/i/[slug]/_designs/ChristmasDinnerLoris";
 import WeddingSultanJana from "@/app/i/[slug]/_designs/WeddingSultanJana";
 
 // Moved here from app/i/[slug]/_designs/registry.ts: this used to be
@@ -278,6 +279,23 @@ export const TEMPLATE_REGISTRY: TemplateEntry[] = [
     category: "wedding",
     component: WeddingSultanJana,
     previewBackground: "#f0e8dd",
+    fullPreview: true,
+    private: true,
+    fields: {
+      host_names: true,
+      event_date: true,
+      venue_name: true,
+      venue_map_url: true,
+      photoCount: 0,
+      dress_code: true,
+    },
+  },
+  {
+    slug: "christmas-dinner-loris",
+    name: "Christmas Dinner at Loris",
+    category: "christmas-dinner",
+    component: ChristmasDinnerLoris,
+    previewBackground: "#F2E8DC",
     fullPreview: true,
     private: true,
     fields: {
