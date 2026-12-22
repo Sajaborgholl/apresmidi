@@ -371,6 +371,13 @@ function Walk({ invite, guest }: { invite: Invite; guest?: InviteGuest | null })
             </div>
           ))}
         </div>
+        {/* Only at the first stop: gone once they've started walking. */}
+        <p className={`xd-scroll${stop === 0 ? "" : " off"}`} aria-hidden="true">
+          Scroll
+          <svg viewBox="0 0 12 18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 1v15M1.5 11.5 6 16l4.5-4.5" />
+          </svg>
+        </p>
         <div className="xd-dots" aria-hidden="true">
           {cards.map((c, i) => (
             <b key={c.key} className={i === stop ? "on" : undefined} />
@@ -694,6 +701,10 @@ const CSS = `
 .xd .xd-card .xd-date { font-size: clamp(33px, 9.6vw, 42px); white-space: nowrap; margin-bottom: 4px; }
 .xd-sub { font-size: 16px; line-height: 1.25; }
 .xd .xd-card .xd-btn { margin-top: 10px; }
+.xd .xd-scroll { position: absolute; right: 18px; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 7px; font-size: 14px; line-height: 1; letter-spacing: .06em; pointer-events: none; transition: opacity .4s; }
+.xd .xd-scroll.off { opacity: 0; }
+.xd-scroll svg { width: 10px; height: 15px; animation: xd-nudge 1.8s ease-in-out infinite; }
+@keyframes xd-nudge { 0%,100% { transform: translateY(-2px); } 50% { transform: translateY(2px); } }
 .xd-dots { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; gap: 7px; }
 .xd-dots b { width: 5px; height: 5px; border-radius: 50%; background: rgba(110,31,43,.25); transition: background .3s, transform .3s; }
 .xd-dots b.on { background: var(--wine); transform: scale(1.3); }
