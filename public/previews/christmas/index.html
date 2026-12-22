@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FDF8F3">
+<title>Christmas Dinner at Loris</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Pinyon+Script&display=swap" rel="stylesheet">
+<style>
+  :root { --cream: #FDF8F3; --paper: #FFFBF6; --wine: #6E1F2B; --gold: #B8924A; --pine: #3E5A45; --rose: #C99A9A; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: #F2E8DC; }
+  body { margin: 0; color: var(--wine); font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 600; -webkit-font-smoothing: antialiased; }
+  body.locked { overflow: hidden; height: 100%; }
+  body.locked .site { visibility: hidden; }
+  .col { position: relative; width: 100%; max-width: 480px; margin: 0 auto; background: var(--cream); }
+  .script { font-family: 'Pinyon Script', cursive; font-weight: 400; }
+  .caps { text-transform: uppercase; letter-spacing: .28em; font-size: 11px; font-weight: 700; }
+  button { font: inherit; color: inherit; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 40px; background: var(--wine); color: var(--paper);
+    font: 700 9.5px/1 'Cormorant Garamond', serif; letter-spacing: .22em; text-transform: uppercase; padding: 10px 16px; text-decoration: none; cursor: pointer; white-space: nowrap; }
+  .btn svg { width: 12px; height: 12px; }
+  .btn.ghost { background: transparent; color: var(--wine); box-shadow: inset 0 0 0 1px rgba(110,31,43,.45); }
+
+  /* ---------------- gate: Loris facade ---------------- */
+  .gate { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 480px); height: 100lvh; min-height: 100%; z-index: 20; overflow: hidden; background: var(--cream); }
+  .gate .zoom { position: absolute; inset: 0; transform-origin: 50% 81%; }
+  .gate.opening .zoom { transition: transform 1.6s cubic-bezier(.55,0,.35,1); transform: scale(4.2); }
+  .gate .facade { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
+  .glow { position: absolute; width: 70px; height: 90px; margin: -45px 0 0 -35px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(255,214,140,.55), rgba(255,214,140,0)); mix-blend-mode: soft-light; animation: flick 3.2s ease-in-out infinite; }
+  @keyframes flick { 0%,100% { opacity: .55; } 40% { opacity: 1; } 60% { opacity: .7; } }
+  .gate canvas, .end canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .g-title { position: absolute; left: 0; right: 0; top: 7.2%; text-align: center; transition: opacity .5s; }
+  .g-title .h { font-size: clamp(46px, 14vw, 62px); line-height: .95; margin: 8px 0 10px; }
+  .g-title .d { font-size: 14px; letter-spacing: .3em; font-weight: 700; }
+  .ring { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 0; background: none; cursor: pointer; padding: 0; }
+  .ring::before, .ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(255,236,200,.95); box-shadow: 0 0 18px rgba(255,214,140,.8); animation: pulse 2.2s ease-out infinite; }
+  .ring::after { animation-delay: 1.1s; }
+  @keyframes pulse { 0% { transform: scale(.55); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.25); opacity: 0; } }
+  .tapdoor { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); transition: opacity .4s; }
+  .gate.opening .g-title, .gate.opening .tapdoor, .gate.opening .ring { opacity: 0; pointer-events: none; }
+  .light { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 81%, #FFF3D6 0%, #FCE7C2 30%, var(--cream) 70%); }
+  .gate.opening .light { transition: opacity 1s ease-in .75s; opacity: 1; }
+  .gate.gone { transition: opacity .7s ease; opacity: 0; pointer-events: none; }
+
+  /* ---------------- walk through Loris ---------------- */
+  .walk { position: relative; height: 460vh; }
+  .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--cream); }
+  .room { position: absolute; top: 0; left: 0; height: 100%; aspect-ratio: 2600 / 1103; will-change: transform; }
+  .room img { width: 100%; height: 100%; display: block; }
+  .tw { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #FFF4D2; box-shadow: 0 0 6px 2px rgba(255,210,120,.9); animation: tw 2.4s ease-in-out infinite; }
+  @keyframes tw { 0%,100% { opacity: .15; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }
+  .candle { position: absolute; width: 26px; height: 34px; margin: -17px 0 0 -13px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,220,150,.9), rgba(255,220,150,0)); animation: flick 1.8s ease-in-out infinite; }
+  .waiter { position: absolute; left: 4%; bottom: calc(2.5% + env(safe-area-inset-bottom)); height: min(58%, 520px); aspect-ratio: 560 / 1049; will-change: transform; }
+  .waiter > img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 8px 10px rgba(80,50,40,.12)); }
+  .menu { position: absolute; left: 77%; bottom: 89.6%; width: 196px; margin-left: -98px; transform-origin: 50% 100%; }
+  .card { position: absolute; left: 0; bottom: 0; width: 100%; text-align: center; background: var(--paper); padding: 16px 12px 14px; border-radius: 4px;
+    box-shadow: 0 10px 24px rgba(90,40,40,.18), inset 0 0 0 1px rgba(184,146,74,.55), inset 0 0 0 5px var(--paper), inset 0 0 0 6px rgba(184,146,74,.35);
+    opacity: 0; transform: translateY(10px) rotate(-1.5deg); transition: opacity .45s, transform .45s; pointer-events: none; }
+  .card.on { opacity: 1; transform: none; pointer-events: auto; }
+  .card .caps { font-size: 9px; letter-spacing: .3em; }
+  .card .big { font-size: 34px; line-height: 1; margin: 6px 0 2px; }
+  .card .sub { font-size: 14.5px; line-height: 1.25; }
+  .card .btn { margin-top: 10px; }
+  .hint { position: absolute; top: calc(22px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; transition: opacity .4s; }
+  .hint span { display: inline-block; background: rgba(255,251,246,.88); padding: 8px 14px; border-radius: 30px; }
+  .hint i { display: block; margin: 6px auto 0; width: 1px; height: 18px; background: var(--wine); animation: drip 1.6s ease-in-out infinite; transform-origin: top; }
+  @keyframes drip { 0% { transform: scaleY(0); opacity: 1; } 70% { transform: scaleY(1); opacity: 1; } 100% { opacity: 0; } }
+  .dots { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; gap: 7px; }
+  .dots b { width: 5px; height: 5px; border-radius: 50%; background: rgba(110,31,43,.25); transition: background .3s, transform .3s; }
+  .dots b.on { background: var(--wine); transform: scale(1.3); }
+
+  /* ---------------- RSVP at the table ---------------- */
+  .rsvp { padding: 64px 0 40px; text-align: center; }
+  .rsvp h2 { font-size: 54px; line-height: 1; margin: 6px 0 6px; }
+  .rsvp .lead { font-size: 16px; margin: 0 28px; }
+  .table { position: relative; margin: 14px 0 0; }
+  .table img { width: 100%; display: block; }
+  .place { position: absolute; left: 40%; top: 50.5%; width: 36%; aspect-ratio: 2.6; transform: translate(-50%, -50%) rotate(-3deg); background: var(--paper);
+    border-radius: 3px; box-shadow: 0 6px 12px rgba(90,40,40,.2), inset 0 0 0 1px rgba(184,146,74,.6), inset 0 0 0 4px var(--paper), inset 0 0 0 5px rgba(184,146,74,.35);
+    display: flex; align-items: center; justify-content: center; padding: 0 8px; overflow: hidden; }
+  .place::after { content: ''; position: absolute; left: 6%; right: 6%; bottom: -1px; height: 6px; background: linear-gradient(rgba(150,110,90,0), rgba(150,110,90,.12)); }
+  .place span { font-family: 'Pinyon Script', cursive; font-weight: 400; font-size: clamp(17px, 5.4vw, 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .place span.ph { opacity: .35; }
+  .place.shake { animation: shake .45s; }
+  @keyframes shake { 20%, 60% { transform: translate(-53%, -50%) rotate(-3deg); } 40%, 80% { transform: translate(-47%, -50%) rotate(-3deg); } }
+  .field { margin: 8px 34px 0; }
+  .field label { display: block; margin-bottom: 4px; }
+  .field input { width: 100%; border: 0; border-bottom: 1px solid rgba(110,31,43,.4); background: transparent; text-align: center; color: var(--wine);
+    font: 600 19px 'Cormorant Garamond', serif; padding: 8px 4px; outline: none; border-radius: 0; }
+  .field input:focus { border-bottom-color: var(--wine); }
+  .field input::placeholder { color: rgba(110,31,43,.35); }
+  .err { min-height: 18px; font-size: 13.5px; margin-top: 4px; opacity: 0; transition: opacity .2s; }
+  .err.on { opacity: 1; }
+  .q { margin-top: 18px; }
+  .glasses { position: relative; display: flex; justify-content: center; align-items: flex-end; gap: 4px; margin-top: 4px; height: 180px; }
+  .gl { width: 110px; border: 0; background: none; padding: 0; cursor: pointer; transition: transform .5s cubic-bezier(.3,1.4,.5,1), opacity .35s, filter .35s; }
+  .gl img { width: 100%; display: block; mix-blend-mode: multiply; pointer-events: none; }
+  .gl.off { opacity: .28; filter: grayscale(.8); }
+  .glasses.clink .gl.l { transform: translateX(16px) rotate(14deg); }
+  .glasses.clink .gl.r { transform: translateX(-16px) rotate(-14deg); }
+  .glasses.clink.solo .gl.l { transform: rotate(-8deg) translateY(-8px); }
+  .count { font-size: 16px; margin-top: 6px; }
+  .count b { font-weight: 700; }
+  .actions { margin-top: 22px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .actions .btn { font-size: 11px; padding: 15px 26px; }
+  .link { background: none; border: 0; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; opacity: .8; }
+  .spark { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #E9C77A; box-shadow: 0 0 6px #F3D28A; pointer-events: none; }
+  .thanks { display: none; padding: 6px 28px 0; }
+  .thanks .big { font-size: clamp(34px, 10.4vw, 44px); line-height: 1.05; margin: 4px 0 8px; white-space: nowrap; }
+  .thanks p { font-size: 16px; margin: 0 0 14px; }
+  .rsvp.done .form { display: none; }
+  .rsvp.done .thanks { display: block; animation: rise .7s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+
+  /* ---------------- ending ---------------- */
+  .end { position: relative; overflow: hidden; text-align: center; padding: 30px 0 calc(40px + env(safe-area-inset-bottom)); }
+  .end .dancers { width: 58%; max-width: 260px; display: block; margin: 0 auto; transform-origin: 50% 100%; animation: sway 5s ease-in-out infinite; }
+  @keyframes sway { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+  .end .h { font-size: clamp(44px, 13.5vw, 56px); line-height: 1; margin: 10px 0 6px; }
+  .end .small { font-size: 15px; }
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .9s ease, transform .9s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+</style>
+</head>
+<body class="locked">
+
+<!-- 1. gate: Loris on a snowy Christmas evening -->
+<div class="gate" id="gate">
+  <div class="zoom" id="zoom">
+    <img class="facade" id="facade" src="facade.webp" alt="Loris decorated for Christmas">
+    <div id="glows"></div>
+    <div class="light"></div>
+  </div>
+  <canvas id="snowGate"></canvas>
+  <div class="g-title">
+    <div class="caps">You're invited to</div>
+    <div class="h script">Christmas Dinner</div>
+    <div class="d">27 · 12 · 2026</div>
+  </div>
+  <button class="ring" id="ring" aria-label="Open the door"></button>
+  <button class="btn tapdoor" id="tapdoor">Tap the door</button>
+</div>
+
+<div class="site" id="site">
+<div class="col">
+
+  <!-- 2. walking through Loris -->
+  <section class="walk" id="walk">
+    <div class="stage" id="stage">
+      <div class="room" id="room">
+        <img src="interior.webp" alt="Inside Loris, decorated for Christmas">
+      </div>
+      <div class="waiter" id="waiter">
+        <img src="waiter.webp" alt="">
+        <div class="menu" id="menu">
+          <div class="card on" data-i="0">
+            <div class="caps">Sunday</div>
+            <div class="big script">27 December</div>
+            <div class="sub">2026</div>
+            <a class="btn" id="std" href="christmas-dinner.ics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Save the date</a>
+          </div>
+          <div class="card" data-i="1">
+            <div class="caps">Dinner is served at</div>
+            <div class="big script">six o'clock</div>
+            <div class="sub">6:00 PM</div>
+          </div>
+          <div class="card" data-i="2">
+            <div class="caps">Join us at</div>
+            <div class="big script">Loris</div>
+            <div class="sub">Pasteur Street, Gemmayzeh</div>
+            <a class="btn" href="https://maps.app.goo.gl/AegYpsK24hqNB9aw5" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Google Maps</a>
+          </div>
+          <div class="card" data-i="3">
+            <div class="caps">Dress code</div>
+            <div class="big script">Smart casual</div>
+            <div class="sub">Plus-ones are welcome</div>
+          </div>
+        </div>
+      </div>
+      <div class="hint caps" id="hint"><span>Scroll to walk in</span><i></i></div>
+      <div class="dots" id="dots"><b class="on"></b><b></b><b></b><b></b></div>
+    </div>
+  </section>
+
+  <!-- 3. RSVP at the table -->
+  <section class="rsvp" id="rsvp">
+    <div class="caps reveal">Your seat is waiting</div>
+    <h2 class="script reveal">Kindly reply</h2>
+    <p class="lead reveal">Write your name on your place card<br>and raise a glass for each guest.</p>
+    <div class="table reveal">
+      <img src="table.webp" alt="The Christmas dinner table">
+      <div class="place" id="place"><span class="ph" id="placeName">Your name</span></div>
+    </div>
+    <div class="form">
+      <div class="field">
+        <label class="caps" for="name">Your name</label>
+        <input id="name" type="text" autocomplete="name" maxlength="60" placeholder="Write it here" enterkeyhint="done">
+        <div class="err" id="err">Please write your name on your place card.</div>
+      </div>
+      <div class="q">
+        <div class="caps">How many of you?</div>
+        <div class="glasses solo" id="glasses">
+          <button class="gl l" id="g1" aria-pressed="true" aria-label="Just me, 1 guest"><img src="glass-l.webp" alt=""></button>
+          <button class="gl r off" id="g2" aria-pressed="false" aria-label="Me and my plus-one, 2 guests"><img src="glass-r.webp" alt=""></button>
+        </div>
+        <div class="count" id="count"><b>1 guest</b> · just me</div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="yes">Reserve my seat</button>
+        <button class="link" id="no">Sadly, I can't make it</button>
+      </div>
+    </div>
+    <div class="thanks" id="thanks">
+      <div class="caps" id="tKick">Cheers!</div>
+      <div class="big script" id="tBig">See you on the 27th</div>
+      <p id="tTxt"></p>
+      <button class="link" id="change">Change my reply</button>
+    </div>
+  </section>
+
+  <!-- 4. ending -->
+  <section class="end" id="end">
+    <canvas id="snowEnd"></canvas>
+    <img class="dancers reveal" src="dancers.webp" alt="A couple dancing">
+    <div class="h script reveal">Merry Christmas</div>
+    <div class="small caps reveal">See you at Loris</div>
+  </section>
+
+</div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var IMG_W = 900, IMG_H = 1612;
+
+  /* ---------- snow ---------- */
+  function Snow(canvas, count, tint) {
+    var ctx = canvas.getContext('2d'), flakes = [], w = 0, h = 0, dpr = Math.min(2, window.devicePixelRatio || 1), run = true;
+    function size() { var r = canvas.getBoundingClientRect(); w = r.width; h = r.height; canvas.width = w * dpr; canvas.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    size(); window.addEventListener('resize', size);
+    for (var i = 0; i < count; i++) flakes.push({ x: Math.random(), y: Math.random(), r: .8 + Math.random() * 2.2, s: .15 + Math.random() * .35, d: Math.random() * 6.28 });
+    function tick(t) {
+      if (!run) return;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = tint || 'rgba(255,255,255,.95)'; ctx.shadowColor = tint ? 'rgba(0,0,0,0)' : 'rgba(80,90,120,.35)'; ctx.shadowBlur = tint ? 0 : 3;
+      for (var i = 0; i < flakes.length; i++) {
+        var f = flakes[i];
+        f.y += f.s * f.r / h * 1.2; f.d += .01;
+        if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); }
+        var x = (f.x + Math.sin(f.d + t / 2400) * .012) * w;
+        ctx.beginPath(); ctx.arc(x, f.y * h, f.r, 0, 6.283); ctx.fill();
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    return { stop: function () { run = false; }, size: size };
+  }
+
+  /* ---------- gate ---------- */
+  var gate = $('gate'), facade = $('facade'), ring = $('ring');
+  var snowGate = Snow($('snowGate'), 90);
+  function imgPoint(px, py) { // painting % -> screen px (object-fit cover, anchored bottom)
+    var W = gate.clientWidth, H = gate.clientHeight, s = Math.max(W / IMG_W, H / IMG_H);
+    var dw = IMG_W * s, dh = IMG_H * s;
+    return { x: (W - dw) / 2 + px / 100 * dw, y: (H - dh) + py / 100 * dh };
+  }
+  function place() {
+    var d = imgPoint(50, 77.5); ring.style.left = d.x + 'px'; ring.style.top = d.y + 'px';
+    var o = imgPoint(50, 81); $('zoom').style.transformOrigin = o.x + 'px ' + o.y + 'px';
+    var g = $('glows'); g.innerHTML = '';
+    [[25, 47], [50, 47], [75, 47], [25, 79], [75, 79]].forEach(function (p, i) {
+      var q = imgPoint(p[0], p[1]), e = document.createElement('i'); e.className = 'glow';
+      e.style.left = q.x + 'px'; e.style.top = q.y + 'px'; e.style.animationDelay = (i * .7) + 's'; g.appendChild(e);
+    });
+  }
+  if (facade.complete) place(); else facade.addEventListener('load', place);
+  window.addEventListener('resize', place);
+
+  var opened = false;
+  function open(instant) {
+    if (opened) return; opened = true;
+    document.body.classList.remove('locked');
+    window.scrollTo(0, 0);
+    if (instant) { gate.style.display = 'none'; snowGate.stop(); onScroll(); return; }
+    gate.classList.add('opening');
+    setTimeout(function () { gate.classList.add('gone'); onScroll(); }, 2100);
+    setTimeout(function () { gate.style.display = 'none'; snowGate.stop(); }, 2900);
+  }
+  ring.addEventListener('click', function () { open(false); });
+  $('tapdoor').addEventListener('click', function () { open(false); });
+  window.__open = function () { open(true); };
+
+  /* ---------- walk ---------- */
+  var walk = $('walk'), room = $('room'), waiter = $('waiter'), cards = [].slice.call(document.querySelectorAll('.card')), dots = [].slice.call(document.querySelectorAll('#dots b')), hint = $('hint');
+  // twinkling lights on the tree, candle glow on the chandelier and tables
+  (function () {
+    var seed = 7; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+    for (var i = 0; i < 34; i++) {
+      var t = .08 + rnd() * .9, y = 35 + t * 50, half = 1 + t * 6.2, x = 22.6 + (rnd() * 2 - 1) * half;
+      var e = document.createElement('i'); e.className = 'tw'; e.style.left = x + '%'; e.style.top = y + '%'; e.style.animationDelay = (rnd() * 2.4).toFixed(2) + 's'; room.appendChild(e);
+    }
+    for (var j = 0; j < 22; j++) { // staircase garland
+      var u = rnd(), sx = 31 + u * 18, sy = 10 + u * 62 - Math.sin(u * 3.1) * 6;
+      var s = document.createElement('i'); s.className = 'tw'; s.style.left = sx + '%'; s.style.top = sy + '%'; s.style.animationDelay = (rnd() * 2.4).toFixed(2) + 's'; room.appendChild(s);
+    }
+    [[45.4, 25.5], [47.8, 27.5], [52.3, 27.5], [54.6, 25.5], [56.3, 74.5], [57.2, 77], [73.2, 72.5], [74.9, 77.3], [88.1, 71.4], [92.6, 72.4], [37.5, 80.6]].forEach(function (p, k) {
+      var c = document.createElement('i'); c.className = 'candle'; c.style.left = p[0] + '%'; c.style.top = p[1] + '%'; c.style.animationDelay = (k * .37) + 's'; room.appendChild(c);
+    });
+  })();
+
+  var stop = -1;
+  function onScroll() {
+    var r = walk.getBoundingClientRect(), vh = window.innerHeight;
+    var total = walk.offsetHeight - vh, p = Math.min(1, Math.max(0, -r.top / total));
+    var W = $('stage').clientWidth, RW = room.offsetWidth;
+    room.style.transform = 'translate3d(' + (-(RW - W) * p).toFixed(1) + 'px,0,0)';
+    var y = window.scrollY || 0, bob = Math.abs(Math.sin(y / 46)) * -7, tilt = Math.sin(y / 46) * .8;
+    waiter.style.transform = 'translate3d(0,' + bob.toFixed(1) + 'px,0) rotate(' + tilt.toFixed(2) + 'deg)';
+    var s = Math.min(3, Math.floor(p * 4 * 1.02));
+    if (s !== stop) { stop = s; cards.forEach(function (c, i) { c.classList.toggle('on', i === s); }); dots.forEach(function (d, i) { d.classList.toggle('on', i === s); }); }
+    hint.style.opacity = p > .025 ? 0 : 1;
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+
+  // Save the date: Google Calendar on Android, the .ics (Apple/Outlook) elsewhere
+  if (/Android/i.test(navigator.userAgent)) {
+    $('std').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('Christmas Dinner at Loris') +
+      '&dates=20261227T160000Z/20261227T200000Z&location=' + encodeURIComponent('Loris Restaurant, Pasteur Street, Gemmayzeh, Beirut') +
+      '&details=' + encodeURIComponent('Dress code: smart casual. https://maps.app.goo.gl/AegYpsK24hqNB9aw5');
+    $('std').target = '_blank';
+  }
+
+  /* ---------- reveal ---------- */
+  var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { threshold: .15 });
+  [].forEach.call(document.querySelectorAll('.reveal'), function (e) { io.observe(e); });
+
+  /* ---------- RSVP ---------- */
+  var nameIn = $('name'), pn = $('placeName'), seats = 1, glasses = $('glasses');
+  nameIn.addEventListener('input', function () {
+    var v = nameIn.value.trim(); pn.textContent = v || 'Your name'; pn.classList.toggle('ph', !v);
+    if (v) $('err').classList.remove('on');
+  });
+  function setSeats(n) {
+    seats = n; $('g2').classList.toggle('off', n === 1); $('g1').setAttribute('aria-pressed', n === 1); $('g2').setAttribute('aria-pressed', n === 2);
+    glasses.classList.toggle('solo', n === 1);
+    $('count').innerHTML = n === 1 ? '<b>1 guest</b> · just me' : '<b>2 guests</b> · me &amp; my plus-one';
+  }
+  $('g1').addEventListener('click', function () { setSeats(1); });
+  $('g2').addEventListener('click', function () { setSeats(seats === 2 ? 1 : 2); });
+
+  function sparkle() {
+    var box = glasses.getBoundingClientRect(), host = $('rsvp'), hb = host.getBoundingClientRect();
+    var cx = box.left - hb.left + box.width / 2, cy = box.top - hb.top + 30;
+    for (var i = 0; i < 26; i++) {
+      var s = document.createElement('i'); s.className = 'spark'; s.style.left = cx + 'px'; s.style.top = cy + 'px'; host.appendChild(s);
+      var a = Math.random() * 6.283, d = 40 + Math.random() * 90;
+      s.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: 'translate(' + (Math.cos(a) * d) + 'px,' + (Math.sin(a) * d - 30) + 'px) scale(.2)', opacity: 0 }],
+        { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+      setTimeout(function (n) { return function () { n.remove(); }; }(s), 1500);
+    }
+  }
+  function need() {
+    var v = nameIn.value.trim();
+    if (v) return v;
+    $('err').classList.add('on'); var p = $('place'); p.classList.remove('shake'); void p.offsetWidth; p.classList.add('shake'); nameIn.focus();
+    return null;
+  }
+  function first(v) { return v.split(/\s+/)[0]; }
+  $('yes').addEventListener('click', function () {
+    var v = need(); if (!v) return;
+    glasses.classList.add('clink'); sparkle();
+    setTimeout(function () {
+      $('tKick').textContent = 'Cheers, ' + first(v) + '!';
+      $('tBig').textContent = 'See you on the 27th';
+      $('tTxt').innerHTML = seats === 2 ? 'Two seats are saved for you and your plus-one.' : 'Your seat at the table is saved.';
+      $('rsvp').classList.add('done'); glasses.classList.remove('clink');
+    }, 1100);
+  });
+  $('no').addEventListener('click', function () {
+    var v = need(); if (!v) return;
+    $('tKick').textContent = 'Thank you, ' + first(v);
+    $('tBig').textContent = "We'll miss you";
+    $('tTxt').textContent = 'Have a very merry Christmas.';
+    $('rsvp').classList.add('done');
+  });
+  $('change').addEventListener('click', function () { $('rsvp').classList.remove('done'); });
+
+  /* ---------- ending snow ---------- */
+  Snow($('snowEnd'), 45, 'rgba(201,154,154,.45)');
+})();
+</script>
+</body>
+</html>
