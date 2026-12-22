@@ -113,14 +113,15 @@ const LAMPS = [[25, 47], [50, 47], [75, 47], [25, 79], [75, 79]];
 function Gate({ date, onOpen, onGone }: { date: string | null; onOpen: () => void; onGone: () => void }) {
   const [phase, setPhase] = useState<"closed" | "opening" | "gone">("closed");
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
-  const gateRef = useRef<HTMLDivElement>(null);
+  // The painting, measured (its layout size, whatever its zoom).
+  const viewRef = useRef<HTMLDivElement>(null);
   const done = useRef({ onOpen, onGone });
   useEffect(() => {
     done.current = { onOpen, onGone };
   });
 
   useEffect(() => {
-    const el = gateRef.current;
+    const el = viewRef.current;
     if (!el) return;
     const watch = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
     watch.observe(el);
@@ -167,8 +168,8 @@ function Gate({ date, onOpen, onGone }: { date: string | null; onOpen: () => voi
   const origin = at(50, 81);
 
   return (
-    <div ref={gateRef} className={`xd-gate${closed ? "" : " opening"}${phase === "gone" ? " gone" : ""}`}>
-      <div className="xd-zoom" style={origin ? { transformOrigin: `${origin.x}px ${origin.y}px` } : undefined}>
+    <div className={`xd-gate${closed ? "" : " opening"}${phase === "gone" ? " gone" : ""}`}>
+      <div ref={viewRef} className="xd-zoom" style={origin ? { transformOrigin: `${origin.x}px ${origin.y}px` } : undefined}>
         <img className="xd-facade" src={`${A}/facade.webp`} alt="Loris decorated for Christmas" fetchPriority="high" />
         {LAMPS.map(([x, y], i) => {
           const p = at(x, y);
@@ -649,9 +650,11 @@ const CSS = `
 .xd .xd-btn svg { width: 12px; height: 12px; }
 .xd .xd-btn:disabled, .xd .xd-link:disabled { opacity: .6; cursor: default; }
 
-/* gate */
+/* gate: it covers the whole screen (lvh), but the painting and the button fit
+   the part iPhone Safari's bottom bar leaves visible (svh). The page is locked
+   behind the gate, so that bar never slides away. */
 .xd-gate { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 480px); height: 100vh; height: 100lvh; min-height: 100%; z-index: 40; overflow: hidden; background: var(--cream); }
-.xd-zoom { position: absolute; inset: 0; transform-origin: 50% 81%; }
+.xd-zoom { position: absolute; top: 0; left: 0; right: 0; height: 100vh; height: 100svh; transform-origin: 50% 81%; }
 .xd-gate.opening .xd-zoom { transition: transform 1.6s cubic-bezier(.55,0,.35,1); transform: scale(4.2); }
 .xd .xd-facade { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
 .xd-glow { position: absolute; width: 70px; height: 90px; margin: -45px 0 0 -35px; border-radius: 50%; pointer-events: none;
@@ -665,7 +668,7 @@ const CSS = `
 .xd-ring::before, .xd-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(255,236,200,.95); box-shadow: 0 0 18px rgba(255,214,140,.8); animation: xd-pulse 2.2s ease-out infinite; }
 .xd-ring::after { animation-delay: 1.1s; }
 @keyframes xd-pulse { 0% { transform: scale(.55); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.25); opacity: 0; } }
-.xd .xd-tapdoor { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); transition: opacity .4s; }
+.xd .xd-tapdoor { position: absolute; left: 50%; top: calc(100vh - 24px); top: calc(100svh - 24px - env(safe-area-inset-bottom)); transform: translate(-50%, -100%); transition: opacity .4s; }
 .xd-gate.opening .xd-title, .xd-gate.opening .xd-tapdoor, .xd-gate.opening .xd-ring { opacity: 0; pointer-events: none; }
 .xd-light { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 81%, #FFF3D6 0%, #FCE7C2 30%, var(--cream) 70%); }
 .xd-gate.opening .xd-light { transition: opacity 1s ease-in .75s; opacity: 1; }

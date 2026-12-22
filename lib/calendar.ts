@@ -113,12 +113,14 @@ export type CalendarEvent = {
 };
 
 // "pre-wedding": Sultan & Jana's design also saves its evening-before event.
-const OCCASION: Record<string, string> = { wedding: "wedding", "pre-wedding": "pre-wedding", birthday: "birthday", bachelorette: "bachelorette", "christmas-dinner": "Christmas dinner" };
+const OCCASION: Record<string, string> = { wedding: "wedding", "pre-wedding": "pre-wedding", birthday: "birthday", bachelorette: "bachelorette" };
+// Events saved under their own name, without the host's (a one-off design).
+const TITLE_BY_CATEGORY: Record<string, string> = { "christmas-dinner": "Christmas Dinner at Loris" };
 
 // "Peyton & Shane's wedding" — by the template's category; anything else gets
 // a plain "Peyton & Shane's celebration".
 export function eventTitle(hostNames: string, category: string | null | undefined): string {
-  return `${hostNames}'s ${OCCASION[category ?? ""] ?? "celebration"}`;
+  return TITLE_BY_CATEGORY[category ?? ""] ?? `${hostNames}'s ${OCCASION[category ?? ""] ?? "celebration"}`;
 }
 
 export function calendarEvent(input: {
