@@ -54,18 +54,18 @@
   .tw { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #FFF4D2; box-shadow: 0 0 6px 2px rgba(255,210,120,.9); animation: tw 2.4s ease-in-out infinite; }
   @keyframes tw { 0%,100% { opacity: .15; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }
   .candle { position: absolute; width: 26px; height: 34px; margin: -17px 0 0 -13px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,220,150,.9), rgba(255,220,150,0)); animation: flick 1.8s ease-in-out infinite; }
-  .waiter { position: absolute; left: 4%; bottom: calc(2.5% + env(safe-area-inset-bottom)); height: min(58%, 520px); aspect-ratio: 560 / 1049; will-change: transform; }
+  .waiter { position: absolute; left: 8%; bottom: calc(2% + env(safe-area-inset-bottom)); height: min(52%, 470px); aspect-ratio: 560 / 1049; will-change: transform; }
   .waiter > img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 8px 10px rgba(80,50,40,.12)); }
-  .menu { position: absolute; left: 77%; bottom: 89.6%; width: 196px; margin-left: -98px; transform-origin: 50% 100%; }
-  .card { position: absolute; left: 0; bottom: 0; width: 100%; text-align: center; background: var(--paper); padding: 16px 12px 14px; border-radius: 4px;
-    box-shadow: 0 10px 24px rgba(90,40,40,.18), inset 0 0 0 1px rgba(184,146,74,.55), inset 0 0 0 5px var(--paper), inset 0 0 0 6px rgba(184,146,74,.35);
-    opacity: 0; transform: translateY(10px) rotate(-1.5deg); transition: opacity .45s, transform .45s; pointer-events: none; }
+  .menu { position: absolute; left: 50%; top: calc(9% + env(safe-area-inset-top)); width: min(84%, 330px); transform: translateX(-50%); height: 190px; }
+  .card { position: absolute; left: 0; right: 0; top: 0; text-align: center; padding: 20px 16px 18px; border-radius: 6px;
+    background: radial-gradient(closest-side, rgba(255,251,246,.93), rgba(255,251,246,.82) 72%, rgba(255,251,246,0));
+    opacity: 0; transform: translateY(14px); transition: opacity .55s, transform .55s; pointer-events: none; }
   .card.on { opacity: 1; transform: none; pointer-events: auto; }
-  .card .caps { font-size: 9px; letter-spacing: .3em; }
-  .card .big { font-size: 34px; line-height: 1; margin: 6px 0 2px; }
-  .card .sub { font-size: 14.5px; line-height: 1.25; }
+  .card .caps { font-size: 10px; letter-spacing: .3em; }
+  .card .big { font-size: clamp(38px, 11vw, 46px); line-height: 1; margin: 6px 0 2px; }
+  .card .sub { font-size: 16px; line-height: 1.25; }
   .card .btn { margin-top: 10px; }
-  .hint { position: absolute; top: calc(22px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; transition: opacity .4s; }
+  .hint { position: absolute; top: calc(9% + 214px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; transition: opacity .4s; }
   .hint span { display: inline-block; background: rgba(255,251,246,.88); padding: 8px 14px; border-radius: 30px; }
   .hint i { display: block; margin: 6px auto 0; width: 1px; height: 18px; background: var(--wine); animation: drip 1.6s ease-in-out infinite; transform-origin: top; }
   @keyframes drip { 0% { transform: scaleY(0); opacity: 1; } 70% { transform: scaleY(1); opacity: 1; } 100% { opacity: 0; } }
@@ -117,7 +117,7 @@
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 
   /* ---------------- ending ---------------- */
-  .end { position: relative; overflow: hidden; text-align: center; padding: 30px 0 calc(40px + env(safe-area-inset-bottom)); }
+  .end { position: relative; overflow: hidden; text-align: center; padding: 70px 0 calc(40px + env(safe-area-inset-bottom)); }
   .end .dancers { width: 58%; max-width: 260px; display: block; margin: 0 auto; transform-origin: 50% 100%; animation: sway 5s ease-in-out infinite; }
   @keyframes sway { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
   .end .h { font-size: clamp(44px, 13.5vw, 56px); line-height: 1; margin: 10px 0 6px; }
@@ -156,7 +156,8 @@
       </div>
       <div class="waiter" id="waiter">
         <img src="waiter.webp" alt="">
-        <div class="menu" id="menu">
+      </div>
+      <div class="menu" id="menu">
           <div class="card on" data-i="0">
             <div class="caps">Sunday</div>
             <div class="big script">27 December</div>
@@ -180,7 +181,6 @@
             <div class="sub">Plus-ones are welcome</div>
           </div>
         </div>
-      </div>
       <div class="hint caps" id="hint"><span>Scroll to walk in</span><i></i></div>
       <div class="dots" id="dots"><b class="on"></b><b></b><b></b><b></b></div>
     </div>
@@ -225,7 +225,6 @@
   <!-- 4. ending -->
   <section class="end" id="end">
     <canvas id="snowEnd"></canvas>
-    <img class="dancers reveal" src="dancers.webp" alt="A couple dancing">
     <div class="h script reveal">Merry Christmas</div>
     <div class="small caps reveal">See you at Loris</div>
   </section>
