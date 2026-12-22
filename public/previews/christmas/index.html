@@ -54,21 +54,18 @@
   .tw { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #FFF4D2; box-shadow: 0 0 6px 2px rgba(255,210,120,.9); animation: tw 2.4s ease-in-out infinite; }
   @keyframes tw { 0%,100% { opacity: .15; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }
   .candle { position: absolute; width: 26px; height: 34px; margin: -17px 0 0 -13px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,220,150,.9), rgba(255,220,150,0)); animation: flick 1.8s ease-in-out infinite; }
-  .waiter { position: absolute; left: 8%; bottom: calc(58px + env(safe-area-inset-bottom)); height: min(52%, 470px); aspect-ratio: 560 / 1049; will-change: transform; }
+  .waiter { position: absolute; left: 8%; bottom: calc(2% + env(safe-area-inset-bottom)); height: min(52%, 470px); aspect-ratio: 560 / 1049; will-change: transform; }
   .waiter > img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 8px 10px rgba(80,50,40,.12)); }
-  .menu { position: absolute; left: 50%; top: calc(9% + env(safe-area-inset-top)); width: min(84%, 330px); transform: translateX(-50%); height: 190px; }
-  .card { position: absolute; left: 0; right: 0; top: 0; text-align: center; padding: 20px 16px 18px; border-radius: 6px;
+  .menu { position: absolute; left: 50%; top: env(safe-area-inset-top); width: min(84%, 330px); transform: translateX(-50%); height: var(--infoH, 40%); }
+  .card { position: absolute; left: 0; right: 0; top: 50%; margin-top: 0; text-align: center; padding: 20px 16px 18px; border-radius: 6px;
     background: radial-gradient(closest-side, rgba(255,251,246,.93), rgba(255,251,246,.82) 72%, rgba(255,251,246,0));
-    opacity: 0; transform: translateY(14px); transition: opacity .55s, transform .55s; pointer-events: none; }
-  .card.on { opacity: 1; transform: none; pointer-events: auto; }
+    opacity: 0; transform: translateY(calc(-50% + 14px)); transition: opacity .55s, transform .55s; pointer-events: none; }
+  .card.on { opacity: 1; transform: translateY(-50%); pointer-events: auto; }
   .card .caps { font-size: 10px; letter-spacing: .3em; }
   .card .big.date { font-size: clamp(33px, 9.6vw, 42px); white-space: nowrap; margin-bottom: 4px; }
   .card .big { font-size: clamp(38px, 11vw, 46px); line-height: 1; margin: 6px 0 2px; }
   .card .sub { font-size: 16px; line-height: 1.25; }
   .card .btn { margin-top: 10px; }
-  .hint { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; transition: opacity .4s; }
-  .hint span { display: inline-block; text-shadow: 0 0 10px #FFFBF6, 0 0 4px #FFFBF6, 0 0 2px #FFFBF6; }
-  .hint i { display: block; margin: 8px auto 0; width: 1px; height: 18px; background: var(--wine); animation: drip 1.6s ease-in-out infinite; transform-origin: top; }
   @keyframes drip { 0% { transform: scaleY(0); opacity: 1; } 70% { transform: scaleY(1); opacity: 1; } 100% { opacity: 0; } }
   .dots { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; gap: 7px; }
   .dots b { width: 5px; height: 5px; border-radius: 50%; background: rgba(110,31,43,.25); transition: background .3s, transform .3s; }
@@ -168,7 +165,6 @@
       </div>
       <div class="menu" id="menu">
           <div class="card on" data-i="0">
-            <div class="caps">Sunday</div>
             <div class="big script date">27 December 2026</div>
             <div class="std" id="stdWrap">
               <button class="btn" id="std" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Save the date</button>
@@ -183,7 +179,7 @@
           <div class="card" data-i="1">
             <div class="caps">Dinner is served at</div>
             <div class="big script">six o'clock</div>
-            <div class="sub">6:00 PM</div>
+            <div class="sub">6:00 – 8:00 PM</div>
           </div>
           <div class="card" data-i="2">
             <div class="caps">Join us at</div>
@@ -197,7 +193,6 @@
             <div class="sub">Plus-ones are welcome</div>
           </div>
         </div>
-      <div class="hint caps" id="hint"><span>Scroll to walk in</span><i></i></div>
       <div class="dots" id="dots"><b class="on"></b><b></b><b></b><b></b></div>
     </div>
   </section>
@@ -311,7 +306,7 @@
   window.__open = function () { open(true); };
 
   /* ---------- walk ---------- */
-  var walk = $('walk'), room = $('room'), waiter = $('waiter'), cards = [].slice.call(document.querySelectorAll('.card')), dots = [].slice.call(document.querySelectorAll('#dots b')), hint = $('hint');
+  var walk = $('walk'), room = $('room'), waiter = $('waiter'), cards = [].slice.call(document.querySelectorAll('.card')), dots = [].slice.call(document.querySelectorAll('#dots b'));
   // twinkling lights on the tree, candle glow on the chandelier and tables
   (function () {
     var seed = 7; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
@@ -329,6 +324,11 @@
   })();
 
   var stop = -1;
+  function infoArea() { // the info sits centred in the free space above the waiter
+    var st = $('stage').getBoundingClientRect(), w = waiter.getBoundingClientRect();
+    var top = w.top - st.top + w.height * .02; $('menu').style.setProperty('--infoH', Math.max(180, top) + 'px');
+  }
+  infoArea(); window.addEventListener('resize', infoArea);
   function onScroll() {
     var r = walk.getBoundingClientRect(), vh = window.innerHeight;
     var total = walk.offsetHeight - vh, p = Math.min(1, Math.max(0, -r.top / total));
@@ -338,15 +338,14 @@
     waiter.style.transform = 'translate3d(0,' + bob.toFixed(1) + 'px,0) rotate(' + tilt.toFixed(2) + 'deg)';
     var s = Math.min(3, Math.floor(p * 4 * 1.02));
     if (s !== stop) { stop = s; cards.forEach(function (c, i) { c.classList.toggle('on', i === s); }); dots.forEach(function (d, i) { d.classList.toggle('on', i === s); }); }
-    hint.style.opacity = p > .025 ? 0 : 1;
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
 
   // Save the date: a small menu (Apple .ics / Google / Outlook), like the app's
   var EV = { t: 'Christmas Dinner at Loris', loc: 'Loris Restaurant, Pasteur Street, Gemmayzeh, Beirut', d: 'Dress code: smart casual. Map: https://maps.app.goo.gl/AegYpsK24hqNB9aw5' };
-  $('gcal').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(EV.t) + '&dates=20261227T180000/20261227T220000&ctz=Asia/Beirut&location=' + encodeURIComponent(EV.loc) + '&details=' + encodeURIComponent(EV.d);
-  $('ocal').href = 'https://outlook.live.com/calendar/0/deeplink/compose?path=/calendar/action/compose&rru=addevent&subject=' + encodeURIComponent(EV.t) + '&startdt=2026-12-27T18:00:00%2B02:00&enddt=2026-12-27T22:00:00%2B02:00&location=' + encodeURIComponent(EV.loc) + '&body=' + encodeURIComponent(EV.d);
+  $('gcal').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(EV.t) + '&dates=20261227T180000/20261227T200000&ctz=Asia/Beirut&location=' + encodeURIComponent(EV.loc) + '&details=' + encodeURIComponent(EV.d);
+  $('ocal').href = 'https://outlook.live.com/calendar/0/deeplink/compose?path=/calendar/action/compose&rru=addevent&subject=' + encodeURIComponent(EV.t) + '&startdt=2026-12-27T18:00:00%2B02:00&enddt=2026-12-27T20:00:00%2B02:00&location=' + encodeURIComponent(EV.loc) + '&body=' + encodeURIComponent(EV.d);
   var stdWrap = $('stdWrap');
   $('std').addEventListener('click', function (e) { e.stopPropagation(); var o = stdWrap.classList.toggle('open'); $('std').setAttribute('aria-expanded', o); });
   document.addEventListener('click', function (e) { if (!stdWrap.contains(e.target)) stdWrap.classList.remove('open'); });
