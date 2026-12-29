@@ -288,10 +288,13 @@ export default function GuestList({
     const wrong = failed.filter((g) => failKind(g.delivery?.error) === "number").length;
     const own = failed.length - held.length - wrong;
     const latest = Math.max(...held.map((g) => retryAt(g) ?? 0));
+    // One shared time only while none of them can go yet; otherwise each
+    // guest's own line says when.
+    const allWaiting = now !== null && held.every((g) => (retryAt(g) ?? 0) > now);
     const parts: string[] = [];
     if (held.length) {
       parts.push(
-        now !== null && latest > now
+        allWaiting
           ? `${held.length} can be tried again after ${formatRetry(latest)}`
           : `${held.length} ${held.length === 1 ? "was" : "were"} held back by WhatsApp`
       );
