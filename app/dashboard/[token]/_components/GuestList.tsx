@@ -41,7 +41,7 @@ import { Avatar, Badge, Button, EmptyState, PageHeader, ReplyBadge } from "./ui"
 import { Menu, Segmented, Sheet, ToastView, useConfirm, useToast, type MenuItem } from "./ui-client";
 import { useSender } from "./useSender";
 
-// "failed" isn't a tab: the "weren't delivered" banner's Show them sets it.
+// "failed": guests whose WhatsApp invitation wasn't delivered (they also count under "Not sent").
 type Filter = "all" | "notsent" | "waiting" | "coming" | "declined" | "failed";
 type Sort = "added" | "name" | "reply";
 const SORTS: { value: Sort; label: string }[] = [
@@ -279,34 +279,12 @@ export default function GuestList({
       clearInterval(id);
     };
   }, [hydrated]);
-  // "9 invitations weren't delivered. 6 can be tried again after …"
-  const failedSummary = useMemo(() => {
-    if (closedReason) return null;
-    const failed = guests.filter((g) => inviteState(g) === "failed");
-    if (failed.length === 0) return null;
-    const held = failed.filter((g) => failKind(g.delivery?.error) === "held");
-    const wrong = failed.filter((g) => failKind(g.delivery?.error) === "number").length;
-    const own = failed.length - held.length - wrong;
-    const latest = Math.max(...held.map((g) => retryAt(g) ?? 0));
-    // One shared time only while none of them can go yet; otherwise each
-    // guest's own line says when.
-    const allWaiting = now !== null && held.every((g) => (retryAt(g) ?? 0) > now);
-    const parts: string[] = [];
-    if (held.length) {
-      parts.push(
-        allWaiting
-          ? `${held.length} can be tried again after ${formatRetry(latest)}`
-          : `${held.length} ${held.length === 1 ? "was" : "were"} held back by WhatsApp`
-      );
-    }
-    if (wrong) parts.push(`${wrong} ${wrong === 1 ? "number needs" : "numbers need"} checking`);
-    if (own) parts.push(`${own} need${own === 1 ? "s" : ""} to be sent from your WhatsApp`);
-    const n = failed.length;
-    return { title: `${n} invitation${n === 1 ? " wasn't" : "s weren't"} delivered.`, detail: parts.join(" · ") };
-  }, [guests, closedReason, now]);
   const counts = useMemo(() => {
-    const c = { all: guests.length, notsent: 0, waiting: 0, coming: 0, declined: 0 };
-    for (const g of guests) c[status(g)]++;
+    const c = { all: guests.length, notsent: 0, waiting: 0, coming: 0, declined: 0, failed: 0 };
+    for (const g of guests) {
+      c[status(g)]++;
+      if (inviteState(g) === "failed") c.failed++;
+    }
     return c;
   }, [guests]);
 
@@ -553,18 +531,6 @@ export default function GuestList({
         </div>
       )}
 
-      {failedSummary && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-[var(--danger-soft,#FDECEC)] px-4 py-3 text-[14px] text-[var(--ink)]/80">
-          <WarningCircle size={18} weight="bold" className="shrink-0 text-[var(--danger)]" />
-          <span className="mr-auto min-w-0 flex-1">
-            <strong className="font-semibold text-[var(--ink)]">{failedSummary.title}</strong> {failedSummary.detail}
-          </span>
-          <Button size="sm" onClick={() => setFilter(filter === "failed" ? "all" : "failed")}>
-            {filter === "failed" ? "Show all" : "Show them"}
-          </Button>
-        </div>
-      )}
-
       {sending.pending > 0 && (
         <div
           role="status"
@@ -605,6 +571,7 @@ export default function GuestList({
                 { value: "waiting", label: "Waiting", count: counts.waiting },
                 { value: "coming", label: "Coming", count: counts.coming },
                 { value: "declined", label: "Not coming", count: counts.declined },
+                { value: "failed", label: "Failed", count: counts.failed },
               ]}
             />
             <div className="flex items-center gap-1.5">
