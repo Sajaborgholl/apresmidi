@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useHydrated } from "@/lib/useHydrated";
 import { useRouter } from "next/navigation";
 import {
   ArrowSquareOut,
@@ -40,7 +41,8 @@ import { Avatar, Badge, Button, EmptyState, PageHeader, ReplyBadge } from "./ui"
 import { Menu, Segmented, Sheet, ToastView, useConfirm, useToast, type MenuItem } from "./ui-client";
 import { useSender } from "./useSender";
 
-type Filter = "all" | "notsent" | "waiting" | "coming" | "declined";
+// "failed" isn't a tab: the "weren't delivered" banner's Show them sets it.
+type Filter = "all" | "notsent" | "waiting" | "coming" | "declined" | "failed";
 type Sort = "added" | "name" | "reply";
 const SORTS: { value: Sort; label: string }[] = [
   { value: "added", label: "Order added" },
@@ -52,11 +54,47 @@ const SORTS: { value: Sort; label: string }[] = [
 // raw reason is kept in the badge's tooltip; these cover the usual codes.
 // `closed`: sending has closed (deadline or event passed), so there's no
 // Send again; the guest's link can still be copied from their panel.
-function deliveryHint(error: string | null, closed = false): string {
+// Why it failed, grouped by what the host can do about it:
+// "held": Meta's per-guest limit on marketing messages (131049); worth one
+//   more try a day later (Meta's advice: wait at least 24 hours).
+// "number": not on WhatsApp or a wrong number (131026); fix the number.
+// "blocked": the guest is in a Meta experiment that drops marketing messages
+//   (130472); retrying won't help, only the host's own WhatsApp reaches them.
+type FailKind = "held" | "number" | "blocked" | "other";
+function failKind(error: string | null | undefined): FailKind {
+  if (error?.includes("131049")) return "held";
+  if (error?.includes("131026")) return "number";
+  if (error?.includes("130472")) return "blocked";
+  return "other";
+}
+const RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+// When a held-back invitation is worth sending again (ms), or null.
+function retryAt(g: DashboardGuest): number | null {
+  const d = g.delivery;
+  if (!d || d.status !== "failed" || failKind(d.error) !== "held") return null;
+  return new Date(d.failedAt ?? d.at).getTime() + RETRY_AFTER_MS;
+}
+// "Wed 30 Dec, 8:12 PM", in the host's own time zone.
+function formatRetry(ms: number): string {
+  const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" }).format(ms);
+  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(ms);
+  return `${day}, ${time}`;
+}
+
+// `retry`: the formatted retry time while it's still ahead, else null (the
+// time only shows once the page runs in the host's browser, in their zone).
+function deliveryHint(error: string | null, closed = false, retry: string | null = null): string {
   if (closed) return "WhatsApp couldn't deliver it. Sending is closed; you can copy their link from ⋯ › Send or share.";
-  if (error?.includes("131026")) return "This number may not be on WhatsApp. Check it, or tap Send again to send it another way.";
-  if (error?.includes("131049")) return "WhatsApp held it back to avoid sending too much. Try again tomorrow, or send it another way.";
-  return "WhatsApp couldn't deliver it. Check the number, or tap Send again to send it another way.";
+  switch (failKind(error)) {
+    case "held":
+      return `WhatsApp held it back because this guest got many business messages recently. ${retry ? `Try again after ${retry}` : "Tap Send again"}, or send it from your WhatsApp.`;
+    case "number":
+      return "This number isn't on WhatsApp, or it's wrong. Check the number with the guest.";
+    case "blocked":
+      return "WhatsApp won't deliver messages from our number to this guest. Send it from your WhatsApp.";
+    default:
+      return "WhatsApp couldn't deliver it. Check the number, or tap Send again to send it another way.";
+  }
 }
 export type OpenSheet = "add" | SendMode | null;
 
@@ -131,7 +169,7 @@ function TapCheckbox({ checked, onChange, label }: { checked: boolean; onChange:
 }
 
 // Which filter tab a guest falls under.
-function status(g: DashboardGuest): Filter {
+function status(g: DashboardGuest): Exclude<Filter, "failed"> {
   return g.reply ? (g.reply.attending ? "coming" : "declined") : notYetInvited(g) ? "notsent" : "waiting";
 }
 
@@ -148,8 +186,11 @@ function activityLine(g: DashboardGuest) {
 
 // A problem with the latest WhatsApp message to this guest, in words they
 // can act on: their invitation didn't arrive, or a reminder didn't.
-function problemHint(g: DashboardGuest, closed = false): string | null {
-  if (inviteState(g) === "failed") return deliveryHint(g.delivery?.error ?? null, closed);
+function problemHint(g: DashboardGuest, closed = false, now: number | null = null): string | null {
+  if (inviteState(g) === "failed") {
+    const at = retryAt(g);
+    return deliveryHint(g.delivery?.error ?? null, closed, at !== null && now !== null && at > now ? formatRetry(at) : null);
+  }
   if (!g.reply && g.reminder?.status === "failed") return "The reminder couldn't be delivered. They still have their invitation.";
   return null;
 }
@@ -225,6 +266,41 @@ export default function GuestList({
   }, [initialSheet, initialGuest]);
 
   const duplicates = useMemo(() => duplicateGuestIds(guests), [guests]);
+  // Retry times are read in the host's browser (their time zone, their clock).
+  const hydrated = useHydrated();
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    if (!hydrated) return;
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
+  }, [hydrated]);
+  // "9 invitations weren't delivered. 6 can be tried again after …"
+  const failedSummary = useMemo(() => {
+    if (closedReason) return null;
+    const failed = guests.filter((g) => inviteState(g) === "failed");
+    if (failed.length === 0) return null;
+    const held = failed.filter((g) => failKind(g.delivery?.error) === "held");
+    const wrong = failed.filter((g) => failKind(g.delivery?.error) === "number").length;
+    const own = failed.length - held.length - wrong;
+    const latest = Math.max(...held.map((g) => retryAt(g) ?? 0));
+    const parts: string[] = [];
+    if (held.length) {
+      parts.push(
+        now !== null && latest > now
+          ? `${held.length} can be tried again after ${formatRetry(latest)}`
+          : `${held.length} ${held.length === 1 ? "was" : "were"} held back by WhatsApp`
+      );
+    }
+    if (wrong) parts.push(`${wrong} ${wrong === 1 ? "number needs" : "numbers need"} checking`);
+    if (own) parts.push(`${own} need${own === 1 ? "s" : ""} to be sent from your WhatsApp`);
+    const n = failed.length;
+    return { title: `${n} invitation${n === 1 ? " wasn't" : "s weren't"} delivered.`, detail: parts.join(" · ") };
+  }, [guests, closedReason, now]);
   const counts = useMemo(() => {
     const c = { all: guests.length, notsent: 0, waiting: 0, coming: 0, declined: 0 };
     for (const g of guests) c[status(g)]++;
@@ -237,7 +313,8 @@ export default function GuestList({
     const qDigits = toLatinDigits(q).replace(/\D/g, "").replace(/^0+/, "");
     const shown = guests.filter((g) => {
       const matches = !q || g.name.toLowerCase().includes(q) || (qDigits !== "" && Boolean(g.phone?.includes(qDigits)));
-      return (filter === "all" || filter === status(g)) && matches;
+      const inFilter = filter === "failed" ? inviteState(g) === "failed" : filter === "all" || filter === status(g);
+      return inFilter && matches;
     });
     // "added" keeps the server's order (oldest first).
     if (sort === "name") return [...shown].sort((a, b) => a.name.localeCompare(b.name));
@@ -336,10 +413,26 @@ export default function GuestList({
     // Closed (the banner above says why): the panel stays in "⋯" for copying a link.
     if (state === "sending" || closedReason) return null;
     const open = () => setSharing(g.id);
+    if (state === "failed") {
+      const kind = failKind(g.delivery?.error);
+      // Wrong number: fixing it is the next step (a new number sends fresh).
+      if (kind === "number") {
+        return (
+          <Button size="sm" variant="secondary" onClick={() => setEditing(g)} icon={<PencilSimple size={14} />}>
+            Edit number
+          </Button>
+        );
+      }
+      return (
+        <Button size="sm" variant="secondary" onClick={open} icon={<PaperPlaneTilt size={14} />}>
+          {kind === "blocked" ? "Send from my WhatsApp" : "Send again"}
+        </Button>
+      );
+    }
     if (notYetInvited(g)) {
       return (
         <Button size="sm" variant="secondary" onClick={open} icon={<PaperPlaneTilt size={14} />}>
-          {state === "failed" ? "Send again" : "Send"}
+          Send
         </Button>
       );
     }
@@ -454,6 +547,18 @@ export default function GuestList({
               Change date
             </Button>
           )}
+        </div>
+      )}
+
+      {failedSummary && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-[var(--danger-soft,#FDECEC)] px-4 py-3 text-[14px] text-[var(--ink)]/80">
+          <WarningCircle size={18} weight="bold" className="shrink-0 text-[var(--danger)]" />
+          <span className="mr-auto min-w-0 flex-1">
+            <strong className="font-semibold text-[var(--ink)]">{failedSummary.title}</strong> {failedSummary.detail}
+          </span>
+          <Button size="sm" onClick={() => setFilter(filter === "failed" ? "all" : "failed")}>
+            {filter === "failed" ? "Show all" : "Show them"}
+          </Button>
         </div>
       )}
 
@@ -594,7 +699,7 @@ export default function GuestList({
           <ul className="divide-y divide-[var(--line)]">
             {rows.map((g) => {
               const declined = Boolean(g.reply && !g.reply.attending);
-              const problem = problemHint(g, Boolean(closedReason));
+              const problem = problemHint(g, Boolean(closedReason), now);
               const note = g.reply?.message;
               return (
                 <li key={g.id} aria-busy={removing.has(g.id) || undefined} className={`px-4 py-3 transition sm:px-5 ${removing.has(g.id) ? "pointer-events-none opacity-50" : ""} ${selected.has(g.id) ? "bg-[var(--blue)]/[0.12]" : "hover:bg-black/[0.025]"}`}>

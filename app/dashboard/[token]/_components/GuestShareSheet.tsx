@@ -42,8 +42,9 @@ export type ShareContext = {
 // Why the Après-midi number couldn't deliver it, in words a host can act on.
 // Meta's raw reason stays in the guest row's badge tooltip.
 function panelDeliveryHint(error: string | null): string {
-  if (error?.includes("131026")) return "This number may not be on WhatsApp. Check it, or send it another way below.";
-  if (error?.includes("131049")) return "WhatsApp held it back to avoid sending too much. Try again tomorrow, or send it another way below.";
+  if (error?.includes("131026")) return "This number isn't on WhatsApp, or it's wrong. Check the number with the guest.";
+  if (error?.includes("131049")) return "WhatsApp held it back because this guest got many business messages recently. Try again after a day, or send it from your WhatsApp below.";
+  if (error?.includes("130472")) return "WhatsApp won't deliver messages from our number to this guest. Send it from your WhatsApp below.";
   return "WhatsApp couldn't deliver it. Check the number, or send it another way below.";
 }
 

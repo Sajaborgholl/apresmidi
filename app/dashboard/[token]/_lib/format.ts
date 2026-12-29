@@ -44,6 +44,8 @@ export type WhatsappMessage = {
   status: "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "cancelled";
   error: string | null;
   at: string;
+  // When WhatsApp refused it (failed messages only): the retry time counts from here.
+  failedAt?: string | null;
 };
 
 // One guest on the host's list, with their personal-link token (the dashboard

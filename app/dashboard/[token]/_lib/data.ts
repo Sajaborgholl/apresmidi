@@ -69,7 +69,7 @@ export const getDashboardGuests = cache(async (inviteId: string): Promise<Dashbo
     // Newest first, so the first one seen per guest is their latest.
     supabaseAdmin
       .from("guest_messages")
-      .select("guest_id, kind, status, error, created_at, sent_at, to_phone")
+      .select("guest_id, kind, status, error, created_at, sent_at, updated_at, to_phone")
       .eq("invite_id", inviteId)
       .in("kind", ["invite", "reminder"])
       .neq("status", "cancelled")
@@ -95,6 +95,7 @@ export const getDashboardGuests = cache(async (inviteId: string): Promise<Dashbo
           status: m.status as WhatsappMessage["status"],
           error: m.error ?? null,
           at: m.sent_at ?? m.created_at,
+          failedAt: m.status === "failed" ? (m.updated_at ?? m.sent_at ?? m.created_at) : null,
         }
       : null;
   return (guests ?? []).map((g) => {
