@@ -68,13 +68,13 @@ async function onReceived(payload: Json): Promise<void> {
   if (phone.length < 7 || phone.length > 15) return;
 
   const supabaseAdmin = getSupabaseAdmin();
-  // Who is this? The guest we most recently sent an invitation/reminder to.
+  // Who is this? The guest we most recently sent an invitation, reminder or note to.
   // Anyone we never invited gets no reply.
   const { data: last } = await supabaseAdmin
     .from("guest_messages")
     .select("invite_id, guest_id")
     .eq("to_phone", phone)
-    .in("kind", ["invite", "reminder"])
+    .in("kind", ["invite", "reminder", "note"])
     .not("guest_id", "is", null)
     .order("created_at", { ascending: false })
     .limit(1)

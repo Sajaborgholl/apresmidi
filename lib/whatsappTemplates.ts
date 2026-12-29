@@ -19,7 +19,7 @@ import { parseWallClock } from "@/lib/calendar";
 
 export const TEMPLATE_VERSION = 1;
 
-export type TemplateKind = "invite" | "reminder";
+export type TemplateKind = "invite" | "reminder" | "note";
 
 export type TemplateDefinition = {
   kind: TemplateKind;
@@ -58,11 +58,35 @@ const REMINDER = `Hi {{guest_name}}, you haven't replied yet to your invitation 
 
 Tap below to RSVP.`;
 
+// A short note the host writes to guests who have their invitation (a time
+// change, parking, a reminder about the dress code). The host's words are the
+// {{note}} variable, kept to one paragraph (Meta flattens line breaks in
+// variables). Approved by Meta as Utility.
+const NOTE = `Hello {{guest_name}},
+
+Here's a note from {{host_names}} about their {{event}}:
+
+{{note}}
+
+Thank you, and see you there.`;
+
+// The longest note a host can write (Meta caps the whole message at 1,024
+// characters; this leaves room for the names around it).
+export const MAX_NOTE_LENGTH = 500;
+
 const FOOTER = "Sent with Après-midi";
 
 export const TEMPLATES: TemplateDefinition[] = [
   { kind: "invite", name: tname("invitation_v2"), language: "en", body: INVITE, footer: FOOTER, button: { text: "Open your invitation" }, examples: EXAMPLES },
   { kind: "reminder", name: tname("reminder_v2"), language: "en", body: REMINDER, footer: FOOTER, button: { text: "Reply to the invitation" }, examples: EXAMPLES },
+  {
+    kind: "note",
+    name: tname("host_note"),
+    language: "en",
+    body: NOTE,
+    footer: FOOTER,
+    examples: { guest_name: "Rami Haddad", host_names: "Sultan & Jana", event: "wedding", note: "The ceremony now starts at 7:30 PM instead of 7:00 PM." },
+  },
 ];
 
 export function templateFor(kind: TemplateKind): TemplateDefinition {
@@ -138,7 +162,7 @@ export type FilledTemplate = {
 function fill(t: TemplateDefinition, values: Record<string, string>, buttonSuffix = "", buttonUrl = ""): FilledTemplate {
   const params: Record<string, string> = {};
   for (const key of templateVariables(t.body)) {
-    params[key] = cleanParam(values[key] ?? "");
+    params[key] = cleanParam(values[key] ?? "", key === "note" ? MAX_NOTE_LENGTH : 200);
   }
   const text = t.body.replace(/\{\{(\w+)\}\}/g, (_, k: string) => params[k] ?? "");
   return {
@@ -171,6 +195,11 @@ export function reminderTemplate(
 ): FilledTemplate {
   const suffix = `${link.slug}/g/${link.token}`;
   return fill(templateFor("reminder"), allValues(e, { guest_name: g.name }), suffix, `${link.siteUrl}/i/${suffix}`);
+}
+
+// The host's note as guests get it. `note` is flattened to one paragraph.
+export function noteTemplate(e: EventInfo, g: { name: string }, note: string): FilledTemplate {
+  return fill(templateFor("note"), allValues(e, { guest_name: g.name, note }));
 }
 
 // ------------------------------------------------------- Meta review request

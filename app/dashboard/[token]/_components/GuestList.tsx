@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowSquareOut,
   BellRinging,
+  ChatText,
   Check,
   Checks,
   CheckSquare,
@@ -34,6 +35,7 @@ import GuestShareSheet, { type ShareContext } from "./GuestShareSheet";
 import GuidedSendSheet, { type GuidedKind } from "./GuidedSendSheet";
 import RecordReplySheet from "./RecordReplySheet";
 import SendSheet, { ConsentSheet, type SendMode } from "./SendSheet";
+import NoteSheet from "./NoteSheet";
 import { Avatar, Badge, Button, EmptyState, PageHeader, ReplyBadge } from "./ui";
 import { Menu, Segmented, Sheet, ToastView, useConfirm, useToast, type MenuItem } from "./ui-client";
 import { useSender } from "./useSender";
@@ -206,6 +208,8 @@ export default function GuestList({
   // "Mark as sent" is saving (so a double tap doesn't save twice).
   const [marking, setMarking] = useState(false);
   const [sort, setSort] = useState<Sort>("added");
+  // The "Send a note" panel.
+  const [noting, setNoting] = useState(false);
   const { toast, show: say, dismiss } = useToast();
   const { confirm, element: confirmElement } = useConfirm();
   const sender = useSender(token, say, () => setSelected(new Set()), confirm);
@@ -319,6 +323,10 @@ export default function GuestList({
   const paused = sending.pending > 0 && sending.whatsapp.startsWith("paused");
   const selectedGuests = guests.filter((g) => selected.has(g.id));
   const remindableCount = useMemo(() => guests.filter(canRemind).length, [guests]);
+  // Anyone who has their invitation (so a note can go to them).
+  const hasInvited = useMemo(() => guests.some((g) => g.phone && (g.reply || ["sent_app", "sent_self"].includes(inviteState(g)))), [guests]);
+  // Notes stop after the event day (reopenHref is null only then).
+  const eventOver = Boolean(closedReason) && reopenHref === null;
   const selectedRemindable = selectedGuests.filter(canRemind).length;
 
   // One button per guest, named for what they need next; it opens their
@@ -424,6 +432,12 @@ export default function GuestList({
                 Send reminders
               </Button>
             ) : null}
+            {/* A short update to guests who have their invitation. */}
+            {hasInvited && !eventOver && (
+              <Button onClick={() => setNoting(true)} icon={<ChatText size={15} />}>
+                Send a note
+              </Button>
+            )}
           </>
         }
       />
@@ -772,6 +786,18 @@ export default function GuestList({
       {recordingGuest && <RecordReplySheet token={token} guest={recordingGuest} say={say} onClose={() => setRecording(null)} />}
       {guided && <GuidedSendSheet guests={guided.guests} kind={guided.kind} ctx={shareCtx} say={say} onClose={() => setGuided(null)} />}
       {sharingGuest && <GuestShareSheet guest={sharingGuest} ctx={shareCtx} sender={sender} say={say} onClose={() => setSharing(null)} />}
+      {noting && (
+        <NoteSheet
+          token={token}
+          guests={guests}
+          selected={selected}
+          event={event}
+          consented={sending.consented}
+          say={say}
+          onClose={() => setNoting(false)}
+          onSent={() => setSelected(new Set())}
+        />
+      )}
       <ConsentSheet sender={sender} />
       {confirmElement}
       {editing && (

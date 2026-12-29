@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rateLimit";
 import { processQueue } from "@/lib/whatsappQueue";
-import { invitationTemplate, reminderTemplate, type FilledTemplate } from "@/lib/whatsappTemplates";
+import { MAX_NOTE_LENGTH, invitationTemplate, noteTemplate, reminderTemplate, type FilledTemplate } from "@/lib/whatsappTemplates";
 import { MAX_GUESTS_PER_INVITE } from "@/lib/guestRules";
 import { eventDayPassed, formatReplyBy, replyDeadlinePassed } from "@/lib/calendar";
 import { REMINDER_GAP_MS } from "./_lib/format";
@@ -243,6 +243,97 @@ export async function sendReminders(token: string, guestIds?: string[], consent 
     remindedToday: awaiting.filter((g) => remindedRecently.has(g.id)).length,
     onTheWay: awaiting.filter((g) => !remindedRecently.has(g.id) && pending.has(g.id)).length,
   };
+}
+
+// Who gets a host's note: everyone who has their invitation except those who
+// said they can't come, only those coming, or the guests the host ticked
+// (still only ones who have their invitation).
+export type NoteAudience = "all" | "coming" | "selected";
+
+export type NoteResult = { error: string } | { needsConsent: true } | { ok: true; queued: number; onTheWay: number };
+
+// A short note from the host (a time change, parking, a dress-code reminder)
+// to guests who already have their invitation, as the approved
+// "apresmidi_host_note" template. Notes still go out after the reply
+// deadline (that's often when they're needed), but not after the event day.
+export async function sendNote(
+  token: string,
+  rawNote: string,
+  audience: NoteAudience,
+  guestIds: string[] = [],
+  consent = false
+): Promise<NoteResult> {
+  const invite = await liveInvite(token);
+  if (!invite) return { error: NOT_AVAILABLE };
+  if (eventDayPassed(invite.event_date)) return { error: EVENT_PASSED };
+  const note = String(rawNote ?? "").replace(/\s+/g, " ").trim();
+  if (!note) return { error: "Write your note first." };
+  if (note.length > MAX_NOTE_LENGTH) return { error: `Notes can be up to ${MAX_NOTE_LENGTH} characters.` };
+  if (!["all", "coming", "selected"].includes(audience)) return { error: "Choose who gets the note." };
+  if (!invite.send_consent_at && !consent) return { needsConsent: true };
+  // A few notes a day is plenty; this also stops a double tap sending twice.
+  if (!(await rateLimit("dash-note", token, 5, 60 * 60))) return { error: "You've sent several notes just now — please wait a little and try again." };
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!invite.send_consent_at) {
+    await supabaseAdmin.from("invites").update({ send_consent_at: new Date().toISOString() }).eq("id", invite.id);
+  }
+  let query = supabaseAdmin
+    .from("guests")
+    .select("id, name, phone, self_sent_at, first_opened_at")
+    .eq("invite_id", invite.id)
+    .not("phone", "is", null);
+  if (audience === "selected") {
+    const ids = cleanIds(guestIds);
+    if (ids.length === 0) return { error: "Tick the guests who should get the note." };
+    query = query.in("id", ids);
+  }
+  const [{ data: guests }, { data: replies }, { data: messages }] = await Promise.all([
+    query,
+    supabaseAdmin.from("rsvps").select("guest_id, attending").eq("invite_id", invite.id).not("guest_id", "is", null),
+    supabaseAdmin
+      .from("guest_messages")
+      .select("guest_id, kind, status, to_phone")
+      .eq("invite_id", invite.id)
+      .in("kind", ["invite", "note"]),
+  ]);
+  const phoneOf = new Map((guests ?? []).map((g) => [g.id, g.phone]));
+  const attending = new Map((replies ?? []).map((r) => [r.guest_id as string, Boolean(r.attending)]));
+  // Has their invitation: sent by the host, opened, or delivered by us to
+  // their current number. Only they get notes.
+  const invited = new Set<string>((guests ?? []).filter((g) => g.self_sent_at || g.first_opened_at).map((g) => g.id));
+  const notePending = new Set<string>();
+  for (const m of messages ?? []) {
+    const id = m.guest_id as string;
+    if (m.kind === "invite" && ["sent", "delivered", "read"].includes(m.status) && m.to_phone === phoneOf.get(id)) invited.add(id);
+    if (m.kind === "note" && (m.status === "queued" || m.status === "sending")) notePending.add(id);
+  }
+  const audienceGuests = (guests ?? []).filter((g) => {
+    if (!invited.has(g.id)) return false;
+    if (audience === "coming") return attending.get(g.id) === true;
+    if (audience === "all") return attending.get(g.id) !== false;
+    return true;
+  });
+  const targets = audienceGuests.filter((g) => !notePending.has(g.id));
+  const e = { hostNames: invite.host_names, category: invite.category, eventDate: invite.event_date };
+  const rows = targets.map((g) => ({
+    invite_id: invite.id,
+    guest_id: g.id,
+    kind: "note",
+    to_phone: g.phone,
+    ...templateColumns(noteTemplate(e, { name: g.name }, note)),
+  }));
+
+  if (rows.length > 0) {
+    const { error } = await supabaseAdmin.from("guest_messages").insert(rows);
+    if (error) {
+      console.error("sendNote: queue failed", error);
+      return { error: "Couldn't start sending — please try again." };
+    }
+    kickWorker();
+  }
+  revalidatePath(`/dashboard/${token}/guests`);
+  return { ok: true, queued: rows.length, onTheWay: audienceGuests.length - targets.length };
 }
 
 // Stops messages that haven't gone out yet (already-sent ones can't be recalled).
