@@ -75,7 +75,7 @@ textarea{display:block;width:166.67%;height:133px;min-height:133px;border:1.6px 
 .ending{position:relative;z-index:2;text-align:center;padding:10px 24px 70px}
 .ending .end1{font-size:1.1rem;letter-spacing:.22em;text-transform:uppercase;line-height:1.6}
 .ending .small{margin-top:14px;font-size:.6rem;letter-spacing:.3em;text-transform:uppercase}
-.made{font-size:.52rem;letter-spacing:.24em;text-transform:uppercase;opacity:.6;text-align:center;padding:0 0 30px;position:relative;z-index:2}
+.made{padding-top:90px !important;font-size:.52rem;letter-spacing:.24em;text-transform:uppercase;opacity:.6;text-align:center;padding:0 0 30px;position:relative;z-index:2}
 
 /* ---------- opening: the record player, pinned while the CD makes one turn ---------- */
 #scene{position:relative;height:210vh;z-index:4}
@@ -176,12 +176,6 @@ body,body *:not(.names),textarea::placeholder{text-transform:uppercase;letter-sp
     </div>
   </section>
 
-  <footer class="ending" id="end">
-    <div class="rise">
-      <div class="end1">Rewind to<br>12 . 09 . 27</div>
-      <div class="small">See you on the dance floor</div>
-    </div>
-  </footer>
   <div class="made">Made with Après-midi</div>
 </div>
 
@@ -218,9 +212,9 @@ function build(){
   cards.forEach((c,i)=>{const r=c.getBoundingClientRect(), top=r.top+scrollY-pTop;
     const side=i%2?W*.84:W*.16;
     if(i===0) pts.push([side,top-70]);
-    pts.push([W*.5,top+r.height*.5]); pts.push([W-side,top+r.height+75])});
-  const e=document.getElementById('end').getBoundingClientRect(); const eTop=e.top+scrollY-pTop;
-  pts.push([W*.5,eTop-24]);
+    pts.push([W*.5,top+r.height*.5]); if(i<cards.length-1) pts.push([W-side,top+r.height+75])});
+  // the tape ends just under the last card (RSVP)
+  const last=cards[cards.length-1].getBoundingClientRect(); pts.push([W*.5,last.bottom+scrollY-pTop+70]);
   // Catmull-Rom -> cubic Bezier
   let d=`M${pts[0][0]},${pts[0][1]}`;
   for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
@@ -239,7 +233,8 @@ let lastLen=-1;
 function update(){
   ticking=false;
   const y=scrollY, tip=y+vh*.72;
-  const L=Math.min(total,lenAt(tip));
+  const atEnd=y>=document.documentElement.scrollHeight-vh-4;
+  const L=atEnd?total:Math.min(total,lenAt(tip));
   if(Math.abs(L-lastLen)>.5){paths.forEach(p=>p.style.strokeDashoffset=total-L);lastLen=L}
   // reels turn with the scroll (and rewind when scrolling up)
   const ry=Math.max(0,y-(hero.getBoundingClientRect().top+y-vh));reelL.style.transform=`rotate(${ry*.9}deg)`; reelR.style.transform=`rotate(${ry*.9}deg)`;
