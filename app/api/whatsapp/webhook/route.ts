@@ -44,7 +44,11 @@ async function onStatus(event: string, payload: Json) {
     const statuses = obj(message.kapso).statuses;
     const last = Array.isArray(statuses) ? obj(statuses[statuses.length - 1]) : {};
     const err = obj(Array.isArray(last.errors) ? last.errors[0] : undefined);
-    const why = [err.title, err.message].filter((s) => typeof s === "string" && s).join(": ") || "WhatsApp couldn't deliver this message.";
+    // Keep Meta's error code in the text ("… (131049)"): the dashboard reads it
+    // to tell the host why it failed and when to try again.
+    const title = typeof err.title === "string" && err.title ? err.title : typeof err.message === "string" ? err.message : "";
+    const code = err.code !== undefined && err.code !== null ? ` (${err.code})` : "";
+    const why = title ? `${title}${code}` : "WhatsApp couldn't deliver this message.";
     if (msg.status !== "read" && msg.status !== "failed") {
       await supabaseAdmin.from("guest_messages").update({ status: "failed", error: String(why).slice(0, 300), updated_at: now }).eq("id", msg.id);
     }
