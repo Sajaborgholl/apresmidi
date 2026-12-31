@@ -98,6 +98,12 @@ body.opened #tap{opacity:0;pointer-events:none}
 html:has(body.locked),body.locked{overflow:hidden}
 #hint0{opacity:0}
 body.opened #hint0{opacity:1}
+
+/* one text style for Tenor Sans everywhere: spaced capitals (the couple's names keep their script) */
+body,body *:not(.names),textarea::placeholder{text-transform:uppercase;letter-spacing:.2em}
+.label .names{text-transform:none;letter-spacing:0}
+.meta{line-height:2}
+.meta,.line,.title{text-wrap:balance}
 @media (prefers-reduced-motion:reduce){.rise{transition:none;opacity:1;transform:none}}
 </style>
 </head>
@@ -138,7 +144,7 @@ body.opened #hint0{opacity:1}
   <section class="stop">
     <div class="card rise"><span class="tag">CEREMONY</span>
       <div class="title">The Ceremony</div>
-      <div class="meta">6:00 PM<br>Church name · Beirut, Lebanon</div>
+      <div class="meta">6:00 PM<br>Church name<br>Beirut, Lebanon</div>
       <a class="btn" href="https://www.google.com/maps/search/?api=1&query=Beirut%2C%20Lebanon" target="_blank" rel="noopener">Location</a>
     </div>
   </section>
@@ -146,7 +152,7 @@ body.opened #hint0{opacity:1}
   <section class="stop">
     <div class="card rise"><span class="tag">CELEBRATION</span>
       <div class="title">The Celebration</div>
-      <div class="meta">8:00 PM<br>Venue name · Beirut, Lebanon</div>
+      <div class="meta">8:00 PM<br>Venue name<br>Beirut, Lebanon</div>
       <a class="btn" href="https://www.google.com/maps/search/?api=1&query=Beirut%2C%20Lebanon" target="_blank" rel="noopener">Location</a>
     </div>
   </section>
