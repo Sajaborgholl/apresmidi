@@ -46,11 +46,17 @@ const EXAMPLES = {
 
 // Worded as a notification ("here is your invitation"): Meta classed the
 // first version ("would love for you to join…") as Marketing.
-const INVITE = `Dear {{guest_name}},
+// Current version, approved by Meta as Utility (Dec 2026): worded as a
+// booking-style confirmation ("your invitation details… are ready", "confirm
+// your attendance"). Utility isn't held back by WhatsApp's per-guest
+// marketing limit (error 131049) and reaches US (+1) numbers, which receive
+// no marketing templates at all. The previous apresmidi_invitation_v2
+// ("Dear…, Here is your invitation…") stays approved as Marketing in Meta.
+const INVITE = `Hello {{guest_name}},
 
-Here is your invitation from {{host_names}} to their {{event}} {{date_text}}. {{seats_text}}.
+Your invitation details from {{host_names}} for their {{event}} {{date_text}} are ready. {{seats_text}}.
 
-Tap below to view it and RSVP.`;
+Use the button below to view the details and confirm your attendance.`;
 
 // Also factual: Meta classed the first version ("a gentle reminder… they'd
 // love to know if you can make it") as Marketing.
@@ -77,7 +83,7 @@ export const MAX_NOTE_LENGTH = 500;
 const FOOTER = "Sent with Après-midi";
 
 export const TEMPLATES: TemplateDefinition[] = [
-  { kind: "invite", name: tname("invitation_v2"), language: "en", body: INVITE, footer: FOOTER, button: { text: "Open your invitation" }, examples: EXAMPLES },
+  { kind: "invite", name: tname("invitation_u"), language: "en", body: INVITE, footer: FOOTER, button: { text: "View details" }, examples: EXAMPLES },
   { kind: "reminder", name: tname("reminder_v2"), language: "en", body: REMINDER, footer: FOOTER, button: { text: "Reply to the invitation" }, examples: EXAMPLES },
   {
     kind: "note",
