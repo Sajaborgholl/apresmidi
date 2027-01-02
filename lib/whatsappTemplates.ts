@@ -60,9 +60,13 @@ Use the button below to view the details and confirm your attendance.`;
 
 // Also factual: Meta classed the first version ("a gentle reminder… they'd
 // love to know if you can make it") as Marketing.
-const REMINDER = `Hi {{guest_name}}, you haven't replied yet to your invitation from {{host_names}} to their {{event}} {{date_text}}.
+// Approved by Meta as Utility (Jan 2027); the previous apresmidi_reminder_v2
+// ("you haven't replied yet…") was reclassified as Marketing.
+const REMINDER = `Hello {{guest_name}},
 
-Tap below to RSVP.`;
+Your attendance confirmation for the {{event}} of {{host_names}} {{date_text}} is still pending.
+
+Use the button below to view your invitation details and confirm.`;
 
 // A short note the host writes to guests who have their invitation (a time
 // change, parking, a reminder about the dress code). The host's words are the
@@ -84,7 +88,7 @@ const FOOTER = "Sent with Après-midi";
 
 export const TEMPLATES: TemplateDefinition[] = [
   { kind: "invite", name: tname("invitation_u"), language: "en", body: INVITE, footer: FOOTER, button: { text: "View details" }, examples: EXAMPLES },
-  { kind: "reminder", name: tname("reminder_v2"), language: "en", body: REMINDER, footer: FOOTER, button: { text: "Reply to the invitation" }, examples: EXAMPLES },
+  { kind: "reminder", name: tname("reminder_u"), language: "en", body: REMINDER, footer: FOOTER, button: { text: "Confirm attendance" }, examples: EXAMPLES },
   {
     kind: "note",
     name: tname("host_note"),
